@@ -15,6 +15,14 @@ from base.selectors.economic_data import (
 )
 
 
+def _anniversary(start: date, years: int) -> date:
+    """The same day *years* later; 29 February falls on the 28th in other years."""
+    try:
+        return start.replace(year=start.year + years)
+    except ValueError:
+        return start.replace(year=start.year + years, day=28)
+
+
 class AssetCalculator(ABC):
     """
     Abstract base class for calculating asset values.
@@ -338,21 +346,13 @@ class BondCalculator(AssetCalculator):
         """TOS, COI, EDO, ROS, DOS: capital after last anniversary + interest YTD (Actual/365, capital_annual * rate * days/365)."""
         capital = face_value
         for i in range(full_years):
-            anniv = date(
-                purchase_date.year + i,
-                purchase_date.month,
-                purchase_date.day,
-            )
+            anniv = _anniversary(purchase_date, i)
             rate_i = self._get_rate_for_year(i, anniv, asset_data)
             if rate_i is None:
                 return total_face_value
             interest_i = capital * rate_i / Decimal('100')
             capital = capital + interest_i
-        period_start = date(
-            purchase_date.year + full_years,
-            purchase_date.month,
-            purchase_date.day,
-        )
+        period_start = _anniversary(purchase_date, full_years)
         if period_start >= today:
             return capital * quantity
         days_ytd = (today - period_start).days
@@ -433,19 +433,11 @@ class BondCalculator(AssetCalculator):
 
             days_since_purchase = (today - purchase_date).days
             # full_years = number of anniversaries passed (for correct YTD in capitalization)
-            next_anniv = date(
-                purchase_date.year + 1,
-                purchase_date.month,
-                purchase_date.day,
-            )
+            next_anniv = _anniversary(purchase_date, 1)
             full_years = 0
             while next_anniv <= today:
                 full_years += 1
-                next_anniv = date(
-                    next_anniv.year + 1,
-                    next_anniv.month,
-                    next_anniv.day,
-                )
+                next_anniv = _anniversary(purchase_date, full_years + 1)
 
             if bond_type in ('TOS', 'COI', 'EDO', 'ROS', 'DOS'):
                 return self._get_value_annual_capitalization(

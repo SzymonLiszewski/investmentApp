@@ -1,7 +1,7 @@
 """
 Unit tests for asset calculators.
 """
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from unittest.mock import Mock, patch
 from decimal import Decimal
 from datetime import date
@@ -314,3 +314,36 @@ class TestCryptoCalculator(TestCase):
         value = self.calculator.get_current_value(asset_data)
 
         self.assertIsNone(value)
+
+
+class LeapDayBondTests(SimpleTestCase):
+    """A bond bought on 29 February has its anniversary on 28 February."""
+
+    def value_on(self, day):
+        return BondCalculator().get_current_value(
+            {
+                "bond_type": "TOS",
+                "face_value": Decimal("100"),
+                "quantity": Decimal("10"),
+                "maturity_date": date(2030, 2, 28),
+                "purchase_date": date(2024, 2, 29),
+                "interest_rate_type": "fixed",
+                "interest_rate": Decimal("5"),
+            },
+            valuation_date=day,
+        )
+
+    def test_before_first_anniversary(self):
+        value = self.value_on(date(2025, 2, 27))
+
+        self.assertTrue(Decimal("1049") < value < Decimal("1050"), value)
+
+    def test_first_anniversary_in_a_non_leap_year(self):
+        self.assertAlmostEqual(self.value_on(date(2025, 2, 28)), Decimal("1050"), places=2)
+
+    def test_anniversary_returns_to_29_february_in_a_leap_year(self):
+        # An anniversary left on the 28th would add one more day of interest here
+        self.assertAlmostEqual(
+            self.value_on(date(2028, 2, 29)), Decimal("1215.51"), places=2
+        )
+

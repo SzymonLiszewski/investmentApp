@@ -152,7 +152,7 @@ class AssetManager:
     def _current_value(
         self, user: User, user_asset: UserAsset, currency: str
     ) -> Optional[Decimal]:
-        """Current value of a position; bonds are always valued in PLN."""
+        """Current value of a position in *currency*, or None if it cannot be valued."""
         asset = user_asset.ownedAsset
         calculator = self._get_calculator_for_asset_type(asset.asset_type)
         if calculator is None:
@@ -172,7 +172,11 @@ class AssetManager:
             asset_data['purchase_date'] = (
                 first_transaction.date if first_transaction else None
             )
-        return calculator.get_current_value(asset_data, currency)
+        value = calculator.get_current_value(asset_data, currency)
+        if value is not None and asset.asset_type == 'bonds':
+            # BondCalculator ignores the target currency and always returns PLN
+            value = self._convert(value, 'PLN', currency)
+        return value
 
     def _describe_position(
         self, user: User, user_asset: UserAsset, current_value: Decimal, currency: str

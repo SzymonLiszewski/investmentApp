@@ -143,6 +143,36 @@ class CompositionCurrencyTests(ApiTestCase):
         )
 
 
+class CompositionBondCurrencyTests(ApiTestCase):
+    def setUp(self):
+        super().setUp()
+        # Valued at face value: 200 PLN
+        UserAsset.objects.create(
+            owner=self.user, ownedAsset=self.make_bond(), quantity=Decimal("2"),
+            average_purchase_price=Decimal("80"), currency="PLN",
+        )
+
+    def get_composition(self, convert):
+        with patch(CONVERT, side_effect=convert):
+            return self.client.get(
+                reverse("portfolio_composition"), {"currency": "USD"}
+            ).data
+
+    def test_bond_value_is_converted_from_pln(self):
+        data = self.get_composition(lambda amount, *_: amount / 4)
+
+        row = data["assets"][0]
+        self.assertEqual(
+            (data["total_value"], row["current_value"], row["total_cost"], row["profit"]),
+            (50.0, 50.0, 40.0, 10.0),
+        )
+
+    def test_bond_without_exchange_rate_is_left_out(self):
+        data = self.get_composition(lambda *_: None)
+
+        self.assertEqual((data["total_value"], data["assets"]), (0.0, []))
+
+
 class SnapshotEndpointTests(ApiTestCase):
     def setUp(self):
         super().setUp()
