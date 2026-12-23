@@ -1,5 +1,6 @@
 """
 Django settings for running tests: SQLite in memory (no PostgreSQL required).
+Set TEST_DB=postgres (as CI does) to use the PostgreSQL from POSTGRES_* instead.
 Sets required env vars to test defaults before importing main settings.
 """
 import os
@@ -16,12 +17,13 @@ os.environ.setdefault("POSTGRES_PORT", "5432")
 
 from .settings import *
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": ":memory:",
+if os.environ.get("TEST_DB") != "postgres":
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": ":memory:",
+        }
     }
-}
 
 # Celery: run tasks synchronously in-process, no broker needed.
 CELERY_TASK_ALWAYS_EAGER = True
