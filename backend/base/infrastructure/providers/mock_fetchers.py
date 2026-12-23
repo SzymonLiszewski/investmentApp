@@ -1,12 +1,12 @@
 """
 Mock implementations of data fetchers for local development and tests.
-No external API calls; returns deterministic data based on symbol.
+No external API calls; returns deterministic data based on symbol and date.
 Enable via USE_MOCK_DATA_FETCHER=true in environment (see backend.settings).
 """
 import random
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import pandas as pd
 
@@ -25,25 +25,53 @@ def _mock_price_for_symbol(symbol: str) -> Decimal:
     return Decimal(str(100 + (n % 200) + (n * 0.01)))
 
 
-def _mock_historical_series(symbol: str, start_date: date, end_date: date) -> pd.Series:
-    """Generate a deterministic random-walk mock price series for the date range."""
-    dates = pd.date_range(start=start_date, end=end_date, freq="B")
-    if len(dates) == 0:
-        return pd.Series(dtype=float)
-    seed = (
-        sum(ord(c) for c in symbol.upper())
-        + start_date.toordinal()
-        + end_date.toordinal() * 1000
-    ) % (2**32)
-    rng = random.Random(seed)
-    base = float(_mock_price_for_symbol(symbol))
-    values = [base]
-    for _ in range(len(dates) - 1):
-        # Small random step (e.g. -2% to +2%) so series looks realistic
-        change_pct = (rng.random() - 0.5) * 0.04
-        next_val = values[-1] * (1 + change_pct)
-        values.append(round(next_val, 2))
-    return pd.Series(values, index=pd.DatetimeIndex(dates).date).dropna()
+# (symbol, day) -> the last stored (date, close) before that day, or None
+LastClose = Callable[[str, date], Optional[Tuple[date, Decimal]]]
+
+DEFAULT_VOLATILITY = 0.02
+
+
+class _RandomWalk:
+    """
+    Mock prices that continue from the last stored close: each day is the previous
+    one moved by at most *volatility*. A day's move depends only on the symbol and
+    the date, so repeated or split requests give the same prices.
+    """
+
+    def __init__(self, last_close: Optional[LastClose], volatility: float):
+        self._last_close = last_close
+        self._volatility = volatility
+
+    def _step(self, price: float, symbol: str, day: date) -> float:
+        rng = random.Random(f"{symbol.upper()}:{day.isoformat()}")
+        return round(price * (1 + rng.uniform(-self._volatility, self._volatility)), 2)
+
+    def series(
+        self, symbol: str, base_symbol: str, start_date: date, end_date: date, freq: str
+    ) -> pd.Series:
+        anchor = self._last_close(symbol, start_date) if self._last_close else None
+        if anchor:
+            first_day, price = anchor[0] + timedelta(days=1), float(anchor[1])
+        else:
+            first_day, price = start_date, float(_mock_price_for_symbol(base_symbol))
+        values = {}
+        for index, day in enumerate(pd.date_range(first_day, end_date, freq=freq).date):
+            # Without an anchor the first day is the base price itself
+            if anchor or index:
+                price = self._step(price, base_symbol, day)
+            if day >= start_date:
+                values[day] = price
+        return pd.Series(values, dtype=float)
+
+    def current(self, symbol: str, base_symbol: str, freq: str) -> Decimal:
+        today = date.today()
+        anchor = self._last_close(symbol, today) if self._last_close else None
+        if not anchor:
+            return _mock_price_for_symbol(base_symbol)
+        price = float(anchor[1])
+        for day in pd.date_range(anchor[0] + timedelta(days=1), today, freq=freq).date:
+            price = self._step(price, base_symbol, day)
+        return Decimal(str(price))
 
 
 def _mock_fx_rate(from_currency: str, to_currency: str) -> Decimal:
@@ -62,8 +90,15 @@ class MockStockDataFetcher(StockDataFetcher):
     Use for local development or tests when external API is unavailable.
     """
 
+    def __init__(
+        self,
+        last_close: Optional[LastClose] = None,
+        volatility: float = DEFAULT_VOLATILITY,
+    ):
+        self._walk = _RandomWalk(last_close, volatility)
+
     def get_current_price(self, symbol: str) -> Optional[Decimal]:
-        return _mock_price_for_symbol(symbol)
+        return self._walk.current(symbol, symbol, "B")
 
     def get_stock_info(self, symbol: str) -> Optional[Dict[str, Any]]:
         price = self.get_current_price(symbol)
@@ -88,7 +123,7 @@ class MockStockDataFetcher(StockDataFetcher):
     ) -> Dict[str, pd.Series]:
         result: Dict[str, pd.Series] = {}
         for sym in symbols:
-            result[sym] = _mock_historical_series(sym, start_date, end_date)
+            result[sym] = self._walk.series(sym, sym, start_date, end_date, "B")
         return result
 
     # ---- Used by get_stock_data / stock_data_service (basic_info, fundamental_analysis, technical_indicators) ----
@@ -139,10 +174,18 @@ class MockCryptoDataFetcher(CryptoDataFetcher):
     Use for local development or tests when external API is unavailable.
     """
 
+    def __init__(
+        self,
+        last_close: Optional[LastClose] = None,
+        volatility: float = DEFAULT_VOLATILITY,
+    ):
+        self._walk = _RandomWalk(last_close, volatility)
+
     def get_current_price(self, symbol: str) -> Optional[Decimal]:
         # Normalize BTC, ETH etc. to consistent mock price
         base = symbol.split("-")[0] if "-" in symbol else symbol
-        return _mock_price_for_symbol(base)
+        # Crypto trades every day, weekends included
+        return self._walk.current(symbol, base, "D")
 
     def get_currency(self, symbol: str) -> Optional[str]:
         if "-" in symbol:
@@ -159,7 +202,7 @@ class MockCryptoDataFetcher(CryptoDataFetcher):
         for sym in symbols:
             base = sym.split("-")[0] if "-" in sym else sym
             # Return keyed by original symbol so callers (e.g. PriceRepository) get expected key
-            result[sym] = _mock_historical_series(base, start_date, end_date)
+            result[sym] = self._walk.series(sym, base, start_date, end_date, "D")
         return result
 
 
