@@ -194,7 +194,8 @@ def record_transaction(**fields) -> Transactions:
 def update_user_asset(tx):
     """
     Update or create UserAsset from a transaction.
-    Quantity: BUY adds, SELL subtracts.
+    Quantity: BUY adds, SELL subtracts. Selling more than is held raises
+    ValidationError (HTTP 400).
     Average purchase price: updated incrementally on BUY as weighted average
     (prev_avg * prev_qty + price * buy_qty) / (prev_qty + buy_qty); unchanged on SELL.
     If the new transaction's currency differs from the existing position currency,
@@ -210,13 +211,20 @@ def update_user_asset(tx):
     is_buy = tx.transactionType == Transactions.transaction_type.BUY
     delta = tx.quantity if is_buy else -tx.quantity
     prev_qty = Decimal('0') if created else user_product.quantity
-    new_quantity = max(Decimal('0'), prev_qty + delta)
+    new_quantity = prev_qty + delta
+    if new_quantity < 0:
+        raise serializers.ValidationError({
+            'quantity': [
+                f'Cannot sell {tx.quantity.normalize():f}: '
+                f'only {prev_qty.normalize():f} held.'
+            ]
+        })
 
     tx_currency = (
         (tx.currency or "").strip() or am._get_native_currency(tx.product)
     )
 
-    if new_quantity <= 0:
+    if new_quantity == 0:
         user_product.quantity = Decimal('0')
         user_product.average_purchase_price = None
         user_product.currency = None

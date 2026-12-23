@@ -232,6 +232,10 @@ def _process_single_import_row(
             currency=save_currency,
             external_id=external_id,
         )
+    except serializers.ValidationError as e:
+        return TransactionImportRowOutcome(
+            source_row_index=idx, status="error", message=str(e.detail)
+        )
     except IntegrityError:
         return TransactionImportRowOutcome(
             source_row_index=idx,
@@ -244,6 +248,12 @@ def _process_single_import_row(
         status="created",
         transaction_id=tx.id,
     )
+
+
+def _processing_order(row: NormalizedTransactionImportRow) -> Tuple[date, bool]:
+    """Oldest first, and buys before sells on the same day."""
+    is_sell = str(row.transaction_type).strip().upper() in ("S", "SELL")
+    return row.trade_date, is_sell
 
 
 def _rebuild_snapshots_after_import(
@@ -283,20 +293,22 @@ def import_normalized_transactions(
     crypto_fetcher=None,
 ) -> TransactionImportResult:
     """
-    Persist normalized import rows for ``user`` in order.
+    Persist normalized import rows for ``user``.
+
+    Rows are processed by trade date, so a file listing the newest trades first
+    does not have its sells rejected. Outcomes keep the order of ``rows``.
 
     Rows with ``external_id`` already present for this user are skipped (idempotent re-import).
     """
-    result = TransactionImportResult()
-    for row in rows:
-        result.outcomes.append(
-            _process_single_import_row(
-                user,
-                row,
-                stock_fetcher=stock_fetcher,
-                crypto_fetcher=crypto_fetcher,
-            )
+    outcomes: List[Optional[TransactionImportRowOutcome]] = [None] * len(rows)
+    for i in sorted(range(len(rows)), key=lambda i: _processing_order(rows[i])):
+        outcomes[i] = _process_single_import_row(
+            user,
+            rows[i],
+            stock_fetcher=stock_fetcher,
+            crypto_fetcher=crypto_fetcher,
         )
+    result = TransactionImportResult(outcomes=outcomes)
     _rebuild_snapshots_after_import(
         user, result, rows, rebuild_snapshots=rebuild_snapshots
     )

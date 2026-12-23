@@ -163,7 +163,8 @@ const AddStocks = () => {
       navigate('/');
       return data;
     } catch (error) {
-      alert('Error: ' + error.message);
+      // The backend reports e.g. overselling as { quantity: [message] }
+      alert('Error: ' + (error.response?.data?.quantity?.[0] ?? error.message));
     } finally {
       setSubmitting(false);
     }
