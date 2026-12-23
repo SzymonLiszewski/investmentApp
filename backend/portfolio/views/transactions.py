@@ -10,7 +10,7 @@ from ..serializers import TransactionSerializer
 from ..services.transaction_service import (
     get_or_create_asset,
     get_target_currency_for_user,
-    update_user_asset,
+    record_transaction,
     resolve_price_for_date,
 )
 from ..services.asset_manager import AssetManager
@@ -103,14 +103,17 @@ class CreateTransaction(generics.ListCreateAPIView):
         }
         if transaction_currency is not None:
             save_kwargs['currency'] = transaction_currency
-        transaction = serializer.save(**save_kwargs)
-        update_user_asset(transaction)
+        # Keep only model fields; the rest of validated_data describes the asset
+        model_fields = {f.name for f in Transactions._meta.get_fields()}
+        fields = {k: v for k, v in serializer.validated_data.items() if k in model_fields}
+        fields.update(save_kwargs)
+        serializer.instance = record_transaction(**fields)
 
         try:
             service = PortfolioSnapshotService()
             service.build_snapshots_for_user(
                 user=self.request.user,
-                start_date=transaction.date,
+                start_date=serializer.instance.date,
                 end_date=date.today(),
             )
         except Exception:

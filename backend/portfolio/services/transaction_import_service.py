@@ -24,7 +24,7 @@ from portfolio.services.transaction_service import (
     get_or_create_asset,
     get_target_currency_for_user,
     resolve_price_for_date,
-    update_user_asset,
+    record_transaction,
 )
 
 logger = logging.getLogger(__name__)
@@ -222,7 +222,7 @@ def _process_single_import_row(
     save_currency = row.currency or currency_from_resolution
 
     try:
-        tx = Transactions.objects.create(
+        tx = record_transaction(
             owner=user,
             product=asset,
             transactionType=tx_type,
@@ -239,7 +239,6 @@ def _process_single_import_row(
             message="external_id conflict",
         )
 
-    update_user_asset(tx)
     return TransactionImportRowOutcome(
         source_row_index=idx,
         status="created",

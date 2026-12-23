@@ -3,6 +3,7 @@ from decimal import Decimal
 from typing import Optional
 
 import pandas as pd
+from django.db import transaction
 from rest_framework import serializers
 
 from base.infrastructure.db import PriceRepository
@@ -178,7 +179,18 @@ def resolve_price_for_date(
     return _get_price_at_date(series, target_date)
 
 
-def update_user_asset(transaction):
+@transaction.atomic
+def record_transaction(**fields) -> Transactions:
+    """
+    Save a transaction and update the matching UserAsset as one unit:
+    if the position update fails, the transaction is not saved either.
+    """
+    tx = Transactions.objects.create(**fields)
+    update_user_asset(tx)
+    return tx
+
+
+def update_user_asset(tx):
     """
     Update or create UserAsset from a transaction.
     Quantity: BUY adds, SELL subtracts.
@@ -188,17 +200,17 @@ def update_user_asset(transaction):
     average and currency are recomputed from all transactions (via cost basis).
     """
     user_product, created = UserAsset.objects.get_or_create(
-        owner=transaction.owner,
-        ownedAsset=transaction.product,
+        owner=tx.owner,
+        ownedAsset=tx.product,
     )
     am = AssetManager()
-    is_buy = transaction.transactionType == Transactions.transaction_type.BUY
-    delta = transaction.quantity if is_buy else -transaction.quantity
+    is_buy = tx.transactionType == Transactions.transaction_type.BUY
+    delta = tx.quantity if is_buy else -tx.quantity
     prev_qty = Decimal('0') if created else user_product.quantity
     new_quantity = max(Decimal('0'), prev_qty + delta)
 
     tx_currency = (
-        (transaction.currency or "").strip() or am._get_native_currency(transaction.product)
+        (tx.currency or "").strip() or am._get_native_currency(tx.product)
     )
 
     if new_quantity <= 0:
@@ -212,7 +224,7 @@ def update_user_asset(transaction):
     existing_currency = (user_product.currency or "").strip()
     if not created and existing_currency and tx_currency and existing_currency != tx_currency:
         cost_basis = am._get_cost_basis(
-            transaction.owner, transaction.product, new_quantity
+            tx.owner, tx.product, new_quantity
         )
         if cost_basis is not None and cost_basis > 0:
             user_product.average_purchase_price = cost_basis / new_quantity
@@ -227,12 +239,12 @@ def update_user_asset(transaction):
     # Incremental update: BUY = weighted average, SELL = average unchanged
     if is_buy:
         if created or user_product.average_purchase_price is None or not existing_currency:
-            user_product.average_purchase_price = transaction.price
+            user_product.average_purchase_price = tx.price
             user_product.currency = tx_currency or user_product.currency
         else:
             prev_avg = user_product.average_purchase_price
-            buy_qty = transaction.quantity
-            buy_cost = transaction.price * buy_qty
+            buy_qty = tx.quantity
+            buy_cost = tx.price * buy_qty
             new_qty = prev_qty + buy_qty
             user_product.average_purchase_price = (prev_avg * prev_qty + buy_cost) / new_qty
     # SELL: average and currency unchanged, only quantity already reduced to new_quantity

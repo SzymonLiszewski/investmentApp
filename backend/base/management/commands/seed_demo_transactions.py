@@ -3,6 +3,7 @@ Seed demo user with sample transactions and generate portfolio snapshots.
 Depends on: seed_demo_user (demo user exists) and asset seeds (stocks, crypto, etc.).
 """
 from datetime import date, timedelta
+from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand
@@ -10,7 +11,7 @@ from django.core.management.base import BaseCommand
 from base.models import Asset
 from portfolio.models import Transactions
 from portfolio.services.portfolio_snapshots import PortfolioSnapshotService
-from portfolio.services.transaction_service import update_user_asset
+from portfolio.services.transaction_service import record_transaction
 
 
 DEMO_USERNAME = "demo"
@@ -70,68 +71,63 @@ class Command(BaseCommand):
 
         if stocks:
             # BUY stock 1
-            tx1 = Transactions.objects.create(
+            tx1 = record_transaction(
                 owner=user,
                 product=stocks[0],
                 transactionType=Transactions.transaction_type.BUY,
-                quantity=10.0,
-                price=100.0,
+                quantity=Decimal("10.0"),
+                price=Decimal("100.0"),
                 date=today - timedelta(days=30),
                 currency="PLN",
             )
-            update_user_asset(tx1)
             txs.append(tx1)
 
             # BUY more stock 1
-            tx2 = Transactions.objects.create(
+            tx2 = record_transaction(
                 owner=user,
                 product=stocks[0],
                 transactionType=Transactions.transaction_type.BUY,
-                quantity=5.0,
-                price=105.0,
+                quantity=Decimal("5.0"),
+                price=Decimal("105.0"),
                 date=today - timedelta(days=20),
                 currency="PLN",
             )
-            update_user_asset(tx2)
             txs.append(tx2)
 
             # SELL some stock 1
-            tx3 = Transactions.objects.create(
+            tx3 = record_transaction(
                 owner=user,
                 product=stocks[0],
                 transactionType=Transactions.transaction_type.SELL,
-                quantity=5.0,
-                price=110.0,
+                quantity=Decimal("5.0"),
+                price=Decimal("110.0"),
                 date=today - timedelta(days=10),
                 currency="PLN",
             )
-            update_user_asset(tx3)
             txs.append(tx3)
 
             if len(stocks) >= 2:
-                tx4 = Transactions.objects.create(
+                tx4 = record_transaction(
                     owner=user,
                     product=stocks[1],
                     transactionType=Transactions.transaction_type.BUY,
-                    quantity=20.0,
-                    price=25.0,
+                    quantity=Decimal("20.0"),
+                    price=Decimal("25.0"),
                     date=today - timedelta(days=15),
                     currency="PLN",
                 )
-                update_user_asset(tx4)
                 txs.append(tx4)
 
         if cryptos:
-            tx_crypto = Transactions.objects.create(
+            tx_crypto = record_transaction(
                 owner=user,
                 product=cryptos[0],
                 transactionType=Transactions.transaction_type.BUY,
-                quantity=0.05,
-                price=40000.0,
+                quantity=Decimal("0.05"),
+                price=Decimal("40000.0"),
                 date=today - timedelta(days=14),
                 currency="PLN",
             )
-            update_user_asset(tx_crypto)
             txs.append(tx_crypto)
 
         self.stdout.write(
