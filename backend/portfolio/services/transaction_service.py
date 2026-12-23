@@ -190,6 +190,7 @@ def record_transaction(**fields) -> Transactions:
     return tx
 
 
+@transaction.atomic
 def update_user_asset(tx):
     """
     Update or create UserAsset from a transaction.
@@ -199,7 +200,9 @@ def update_user_asset(tx):
     If the new transaction's currency differs from the existing position currency,
     average and currency are recomputed from all transactions (via cost basis).
     """
-    user_product, created = UserAsset.objects.get_or_create(
+    # Lock the position until commit, so concurrent updates wait instead of
+    # overwriting each other
+    user_product, created = UserAsset.objects.select_for_update().get_or_create(
         owner=tx.owner,
         ownedAsset=tx.product,
     )
