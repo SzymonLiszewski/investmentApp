@@ -4,10 +4,13 @@ Portfolio risk indicators (Sharpe, Sortino, Alpha) and benchmark data.
 import pandas as pd
 import numpy as np
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Iterable, Optional, Tuple, TYPE_CHECKING
 
 from base.infrastructure.db import PriceRepository
 from base.services import get_default_stock_fetcher
+from portfolio.selectors import get_portfolio_snapshots
+from portfolio.services.currency_converter import CurrencyConverter
 
 if TYPE_CHECKING:
     from base.infrastructure.interfaces.market_data_fetcher import StockDataFetcher
@@ -197,3 +200,56 @@ def calculateIndicators(
                 except (np.linalg.LinAlgError, ValueError, TypeError):
                     alpha = None
     return sharpe_ratio, sortino_ratio, alpha, benchmark_profit
+
+
+# -100 makes the frontend show "No data" (IndicatorsGaugeChart convention)
+NO_DATA = -100
+
+
+def get_portfolio_indicators(user, currency: str, start_date: date, end_date: date) -> dict:
+    """Sharpe, Sortino and Alpha of the user's snapshots against the benchmark."""
+    no_data = {'sharpe': NO_DATA, 'sortino': NO_DATA, 'alpha': NO_DATA}
+    snapshots = get_portfolio_snapshots(user, currency, start_date, end_date)
+    if not snapshots:
+        return no_data
+
+    value_series, invested_series = snapshots_to_value_series(snapshots)
+
+    # The benchmark is in USD; convert with the historical rate of each day
+    if currency != 'USD':
+        converter = CurrencyConverter()
+        invested_series = converter.convert_series(
+            invested_series, currency, 'USD', start_date, end_date
+        )
+        value_series = converter.convert_series(
+            value_series, currency, 'USD', start_date, end_date
+        )
+
+    benchmark = get_benchmark_series(start_date, end_date)
+    if benchmark is None or benchmark.empty:
+        return no_data
+
+    # The benchmark has only trading days; snapshots are every calendar day
+    benchmark = benchmark.reindex(value_series.index).ffill().bfill()
+
+    sharpe, sortino, alpha, benchmark_profit_usd = calculateIndicators(
+        value_series, benchmark, total_invested_series=invested_series
+    )
+    result = {
+        name: value if value is not None else NO_DATA
+        for name, value in (('sharpe', sharpe), ('sortino', sortino), ('alpha', alpha))
+    }
+    benchmark_profit = _from_usd(benchmark_profit_usd, currency)
+    if benchmark_profit is not None:
+        result['benchmark_profit'] = benchmark_profit
+    return result
+
+
+def _from_usd(amount: Optional[float], currency: str) -> Optional[float]:
+    """Convert a USD amount at today's rate, for display."""
+    if amount is None:
+        return None
+    if currency == 'USD':
+        return float(amount)
+    converted = CurrencyConverter().convert(Decimal(str(amount)), 'USD', currency)
+    return float(converted) if converted is not None else None

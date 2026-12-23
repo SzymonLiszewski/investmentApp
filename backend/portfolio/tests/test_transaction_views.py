@@ -21,7 +21,7 @@ class CreateTransactionViewTests(APITestCase):
             symbol="TEST.WA", name="Test", asset_type=Asset.AssetType.STOCKS
         )
 
-    @patch("portfolio.views.transactions.PortfolioSnapshotService")
+    @patch("portfolio.services.transaction_service.PortfolioSnapshotService")
     def test_post_saves_transaction_and_position(self, _snapshots):
         self.client.force_authenticate(self.user)
 

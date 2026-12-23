@@ -1,6 +1,7 @@
+import logging
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Optional
+from typing import Optional, Tuple, Union
 
 import pandas as pd
 from django.db import transaction
@@ -12,6 +13,17 @@ from base.serializers import AssetSerializer
 from base.services import get_default_stock_fetcher, get_default_crypto_fetcher
 from portfolio.models import UserAsset, PortfolioSnapshot, Transactions
 from portfolio.services.asset_manager import AssetManager
+from portfolio.services.currency_converter import CurrencyConverter
+from portfolio.services.portfolio_snapshots import PortfolioSnapshotService
+
+logger = logging.getLogger(__name__)
+
+# Request fields that describe the asset, in the shape get_or_create_asset takes
+_ASSET_FIELDS = (
+    'symbol', 'name', 'asset_type', 'bond_type', 'bond_series', 'maturity_date',
+    'interest_rate_type', 'interest_rate', 'wibor_margin', 'inflation_margin',
+    'base_interest_rate', 'face_value',
+)
 
 
 def get_or_create_asset(
@@ -177,6 +189,93 @@ def resolve_price_for_date(
     series = pd.Series({d: float(v) for d, v in prices.items()})
     series.index = pd.DatetimeIndex(series.index)
     return _get_price_at_date(series, target_date)
+
+
+def resolve_price_and_currency(
+    user,
+    asset,
+    *,
+    symbol: Optional[str],
+    asset_type: Optional[str],
+    trade_date: date,
+    price_value: Optional[Union[float, Decimal]],
+    stock_fetcher=None,
+    crypto_fetcher=None,
+) -> Tuple[Optional[Decimal], Optional[str]]:
+    """
+    Return (price, currency) for a new transaction. A missing price of a stock or
+    cryptocurrency is taken from market data and converted to the user's snapshot
+    currency; the returned currency is None when the given price is kept.
+    """
+    price = Decimal(str(price_value)) if price_value is not None else None
+    if price is not None and price > 0:
+        return price, None
+
+    market_price = None
+    if symbol and asset_type in ("stocks", "cryptocurrencies"):
+        market_price = resolve_price_for_date(
+            symbol,
+            asset_type,
+            trade_date,
+            stock_fetcher=stock_fetcher,
+            crypto_fetcher=crypto_fetcher,
+        )
+    if market_price is None:
+        return price, None
+    if market_price <= 0:
+        return market_price, None
+
+    target_currency = get_target_currency_for_user(user)
+    native_currency = AssetManager(
+        default_currency=target_currency
+    )._get_native_currency(asset)
+    if native_currency != target_currency:
+        converted = CurrencyConverter().convert(
+            market_price, native_currency, target_currency
+        )
+        if converted is not None:
+            market_price = converted
+    return market_price, target_currency
+
+
+def create_transaction(user, data) -> Transactions:
+    """
+    Create a transaction from validated TransactionSerializer data: find or create
+    the asset, fill in a missing price, save, then rebuild the user's snapshots.
+    """
+    asset = data.get('product') or get_or_create_asset(
+        **{name: data.get(name) for name in _ASSET_FIELDS}
+    )
+    price, market_currency = resolve_price_and_currency(
+        user,
+        asset,
+        symbol=data.get('symbol'),
+        asset_type=data.get('asset_type'),
+        trade_date=data.get('date') or date.today(),
+        price_value=data.get('price'),
+    )
+
+    fields = {
+        name: data[name]
+        for name in ('transactionType', 'quantity', 'date', 'currency', 'external_id')
+        if name in data
+    }
+    if market_currency is not None:
+        fields['currency'] = market_currency
+    tx = record_transaction(
+        owner=user,
+        product=asset,
+        price=price if price is not None else Decimal('0'),
+        **fields,
+    )
+
+    try:
+        PortfolioSnapshotService().build_snapshots_for_user(
+            user=user, start_date=tx.date, end_date=date.today(),
+        )
+    except Exception:
+        logger.exception("Snapshot rebuild failed after transaction creation")
+    return tx
 
 
 @transaction.atomic

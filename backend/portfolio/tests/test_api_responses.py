@@ -257,7 +257,7 @@ class BondDataResponseTests(ApiTestCase):
 
 
 class CreateTransactionPriceTests(ApiTestCase):
-    @patch("portfolio.views.transactions.PortfolioSnapshotService")
+    @patch("portfolio.services.transaction_service.PortfolioSnapshotService")
     def test_missing_price_is_resolved_and_converted(self, _snapshots):
         Asset.objects.create(symbol="AAPL", name="Apple", asset_type=Asset.AssetType.STOCKS)
         history = {date(2026, 1, 15): Decimal("10")}
@@ -272,3 +272,42 @@ class CreateTransactionPriceTests(ApiTestCase):
         self.assertEqual(response.status_code, 201)
         saved = Transactions.objects.get()
         self.assertEqual((saved.price, saved.currency), (Decimal("40"), "PLN"))
+
+
+@patch("portfolio.services.transaction_service.PortfolioSnapshotService")
+class CreateTransactionAssetTests(ApiTestCase):
+    def post(self, **data):
+        return self.client.post(reverse("transactions"), {
+            "transactionType": "B", "quantity": "1", "price": "100", **data,
+        }, format="json")
+
+    def test_new_bond_is_created_from_request(self, _snapshots):
+        response = self.post(
+            name="EDO1234", asset_type="bonds", bond_type="EDO",
+            maturity_date="2099-01-01", interest_rate_type="fixed",
+            interest_rate="6.50", face_value="100", date="2026-01-15",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        bond = Asset.objects.get()
+        self.assertEqual(
+            (bond.name, bond.bond_type, bond.maturity_date, bond.interest_rate),
+            ("EDO1234", "EDO", date(2099, 1, 1), Decimal("6.50")),
+        )
+
+    def test_product_id_without_date(self, _snapshots):
+        bond = self.make_bond()
+
+        response = self.post(product=bond.id)
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["product"], bond.id)
+        # Current behaviour: the model default, not today
+        self.assertEqual(response.data["date"], "2024-01-01")
+
+    def test_missing_asset_is_rejected(self, _snapshots):
+        response = self.post(date="2026-01-15")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("product", response.data)
+        self.assertEqual(Transactions.objects.count(), 0)

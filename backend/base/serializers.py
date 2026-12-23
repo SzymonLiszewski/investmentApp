@@ -3,7 +3,7 @@ import re
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
-from .models import Asset
+from .models import Asset, EconomicData
 
 
 MIN_PASSWORD_LENGTH = 8
@@ -71,3 +71,39 @@ class AssetSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({'symbol': 'Symbol is required for stocks'})
         
         return data
+
+
+class _NonZeroFloatField(serializers.FloatField):
+    """Float output; a stored 0 is reported as null."""
+
+    def to_representation(self, value):
+        return float(value) if value else None
+
+
+class BondSeriesSerializer(serializers.ModelSerializer):
+    interest_rate = _NonZeroFloatField()
+    wibor_margin = _NonZeroFloatField()
+    inflation_margin = _NonZeroFloatField()
+    base_interest_rate = _NonZeroFloatField()
+    face_value = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Asset
+        fields = [
+            "id", "symbol", "name", "bond_type", "bond_series", "maturity_date",
+            "interest_rate_type", "interest_rate", "wibor_margin",
+            "inflation_margin", "base_interest_rate", "face_value",
+        ]
+
+    def get_face_value(self, bond):
+        return float(bond.face_value) if bond.face_value else 100.0
+
+
+class EconomicDataSerializer(serializers.ModelSerializer):
+    wibor_3m = serializers.FloatField()
+    wibor_6m = serializers.FloatField()
+    inflation_cpi = serializers.FloatField()
+
+    class Meta:
+        model = EconomicData
+        fields = ["date", "wibor_3m", "wibor_6m", "inflation_cpi"]

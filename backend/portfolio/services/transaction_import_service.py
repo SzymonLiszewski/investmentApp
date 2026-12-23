@@ -10,21 +10,18 @@ import logging
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
-from typing import List, Optional, Sequence, Tuple, Union
+from typing import List, Optional, Sequence, Tuple
 
 from django.contrib.auth.models import User
 from django.db import IntegrityError
 from rest_framework import serializers
 
 from portfolio.models import Transactions
-from portfolio.services.asset_manager import AssetManager
-from portfolio.services.currency_converter import CurrencyConverter
 from portfolio.services.portfolio_snapshots import PortfolioSnapshotService
 from portfolio.services.transaction_service import (
     get_or_create_asset,
-    get_target_currency_for_user,
-    resolve_price_for_date,
     record_transaction,
+    resolve_price_and_currency,
 )
 
 logger = logging.getLogger(__name__)
@@ -93,58 +90,6 @@ def _coerce_transaction_type(value: str) -> str:
     raise ValueError(f"Unknown transaction_type: {value!r}")
 
 
-def _finalize_price_and_currency(
-    user: User,
-    asset,
-    *,
-    symbol: Optional[str],
-    asset_type: Optional[str],
-    trade_date: date,
-    price_value: Optional[Union[float, Decimal]],
-    stock_fetcher=None,
-    crypto_fetcher=None,
-) -> Tuple[Optional[Decimal], Optional[str]]:
-    """
-    Match CreateTransaction: resolve missing price for stocks/crypto, optionally convert
-    to the user's snapshot currency when the price came from market data.
-    """
-    resolved: Optional[Decimal] = (
-        Decimal(str(price_value)) if price_value is not None else None
-    )
-
-    resolved_from_api = False
-    if (resolved is None or resolved <= 0) and symbol and asset_type in (
-        "stocks",
-        "cryptocurrencies",
-    ):
-        api_price = resolve_price_for_date(
-            symbol,
-            asset_type,
-            trade_date,
-            stock_fetcher=stock_fetcher,
-            crypto_fetcher=crypto_fetcher,
-        )
-        if api_price is not None:
-            resolved = api_price
-            resolved_from_api = True
-
-    tx_currency: Optional[str] = None
-    if resolved_from_api and resolved is not None and resolved > 0:
-        target_currency = get_target_currency_for_user(user)
-        asset_manager = AssetManager(default_currency=target_currency)
-        native_currency = asset_manager._get_native_currency(asset)
-        if native_currency != target_currency:
-            converter = CurrencyConverter()
-            converted = converter.convert(
-                Decimal(str(resolved)), native_currency, target_currency
-            )
-            if converted is not None:
-                resolved = converted
-        tx_currency = target_currency
-
-    return resolved, tx_currency
-
-
 def _process_single_import_row(
     user: User,
     row: NormalizedTransactionImportRow,
@@ -209,7 +154,7 @@ def _process_single_import_row(
 
     effective_asset_type = row.asset_type or asset.asset_type
     symbol_for_price = row.symbol or asset.symbol
-    price_final, currency_from_resolution = _finalize_price_and_currency(
+    price_final, currency_from_resolution = resolve_price_and_currency(
         user,
         asset,
         symbol=symbol_for_price,

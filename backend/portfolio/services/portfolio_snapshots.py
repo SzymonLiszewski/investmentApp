@@ -255,3 +255,14 @@ class PortfolioSnapshotService:
         earlier = price_series.loc[earlier_mask]
         val = earlier.iloc[-1]
         return float(val) if pd.notna(val) else None
+
+
+def refresh_today_snapshot(user, currency: str) -> None:
+    """Rebuild today's snapshot; a failure only leaves the stored one in place."""
+    today = date.today()
+    try:
+        PortfolioSnapshotService(currency=currency).build_snapshots_for_user(
+            user, today, today, currency=currency
+        )
+    except Exception:
+        logger.exception("Refresh today snapshot failed")

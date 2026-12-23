@@ -146,14 +146,14 @@ class ImportNormalizedTransactionsTests(TestCase):
         ]
         mock_fetcher = MagicMock()
         with patch(
-            "portfolio.services.transaction_import_service.resolve_price_for_date",
+            "portfolio.services.transaction_service.resolve_price_for_date",
             return_value=50.0,
         ) as m_resolve:
             with patch(
                 "portfolio.services.transaction_import_service.PortfolioSnapshotService"
             ):
                 with patch(
-                    "portfolio.services.transaction_import_service.AssetManager"
+                    "portfolio.services.transaction_service.AssetManager"
                 ) as m_am:
                     inst = m_am.return_value
                     inst._get_native_currency.return_value = "PLN"
