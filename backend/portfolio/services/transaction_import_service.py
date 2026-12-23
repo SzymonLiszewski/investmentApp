@@ -90,6 +90,86 @@ def _coerce_transaction_type(value: str) -> str:
     raise ValueError(f"Unknown transaction_type: {value!r}")
 
 
+class _RowRejected(Exception):
+    def __init__(self, status: str, message: str):
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
+def _validate_row(user: User, row: NormalizedTransactionImportRow) -> str:
+    """Check a row before touching assets or prices; return its transaction type."""
+    try:
+        tx_type = _coerce_transaction_type(row.transaction_type)
+    except ValueError as e:
+        raise _RowRejected("error", str(e))
+
+    if row.quantity is None or row.quantity <= 0:
+        raise _RowRejected("error", "quantity must be positive")
+
+    external_id = _normalize_external_id(row.external_id)
+    if external_id and Transactions.objects.filter(
+        owner=user, external_id=external_id
+    ).exists():
+        raise _RowRejected("skipped_duplicate", "external_id already imported")
+
+    if not (row.product_id or row.symbol or row.name):
+        raise _RowRejected("error", "product_id, symbol, or name is required")
+    return tx_type
+
+
+def _asset_for_row(row: NormalizedTransactionImportRow):
+    return get_or_create_asset(
+        symbol=row.symbol,
+        name=row.name,
+        asset_type=row.asset_type,
+        product_id=row.product_id,
+        bond_type=row.bond_type,
+        bond_series=row.bond_series,
+        maturity_date=row.maturity_date,
+        interest_rate_type=row.interest_rate_type,
+        interest_rate=row.interest_rate,
+        wibor_margin=row.wibor_margin,
+        inflation_margin=row.inflation_margin,
+        base_interest_rate=row.base_interest_rate,
+        face_value=row.face_value,
+    )
+
+
+def _save_row(
+    user: User,
+    row: NormalizedTransactionImportRow,
+    *,
+    stock_fetcher=None,
+    crypto_fetcher=None,
+) -> Transactions:
+    tx_type = _validate_row(user, row)
+    asset = _asset_for_row(row)
+    price, market_currency = resolve_price_and_currency(
+        user,
+        asset,
+        symbol=row.symbol or asset.symbol,
+        asset_type=row.asset_type or asset.asset_type,
+        trade_date=row.trade_date,
+        price_value=row.price,
+        stock_fetcher=stock_fetcher,
+        crypto_fetcher=crypto_fetcher,
+    )
+    try:
+        return record_transaction(
+            owner=user,
+            product=asset,
+            transactionType=tx_type,
+            quantity=Decimal(str(row.quantity)),
+            price=price if price is not None else Decimal('0'),
+            date=row.trade_date,
+            currency=row.currency or market_currency,
+            external_id=_normalize_external_id(row.external_id),
+        )
+    except IntegrityError:
+        raise _RowRejected("skipped_duplicate", "external_id conflict")
+
+
 def _process_single_import_row(
     user: User,
     row: NormalizedTransactionImportRow,
@@ -98,100 +178,20 @@ def _process_single_import_row(
     crypto_fetcher=None,
 ) -> TransactionImportRowOutcome:
     idx = row.source_row_index
-    external_id = _normalize_external_id(row.external_id)
-
     try:
-        tx_type = _coerce_transaction_type(row.transaction_type)
-    except ValueError as e:
+        tx = _save_row(
+            user, row, stock_fetcher=stock_fetcher, crypto_fetcher=crypto_fetcher
+        )
+    except _RowRejected as e:
         return TransactionImportRowOutcome(
-            source_row_index=idx, status="error", message=str(e)
-        )
-
-    if row.quantity is None or row.quantity <= 0:
-        return TransactionImportRowOutcome(
-            source_row_index=idx,
-            status="error",
-            message="quantity must be positive",
-        )
-
-    if external_id and Transactions.objects.filter(
-        owner=user, external_id=external_id
-    ).exists():
-        return TransactionImportRowOutcome(
-            source_row_index=idx,
-            status="skipped_duplicate",
-            message="external_id already imported",
-        )
-
-    if not (row.product_id or row.symbol or row.name):
-        return TransactionImportRowOutcome(
-            source_row_index=idx,
-            status="error",
-            message="product_id, symbol, or name is required",
-        )
-
-    try:
-        asset = get_or_create_asset(
-            symbol=row.symbol,
-            name=row.name,
-            asset_type=row.asset_type,
-            product_id=row.product_id,
-            bond_type=row.bond_type,
-            bond_series=row.bond_series,
-            maturity_date=row.maturity_date,
-            interest_rate_type=row.interest_rate_type,
-            interest_rate=row.interest_rate,
-            wibor_margin=row.wibor_margin,
-            inflation_margin=row.inflation_margin,
-            base_interest_rate=row.base_interest_rate,
-            face_value=row.face_value,
-        )
-    except serializers.ValidationError as e:
-        msg = str(e.detail) if hasattr(e, "detail") else str(e)
-        return TransactionImportRowOutcome(
-            source_row_index=idx, status="error", message=msg
-        )
-
-    effective_asset_type = row.asset_type or asset.asset_type
-    symbol_for_price = row.symbol or asset.symbol
-    price_final, currency_from_resolution = resolve_price_and_currency(
-        user,
-        asset,
-        symbol=symbol_for_price,
-        asset_type=effective_asset_type,
-        trade_date=row.trade_date,
-        price_value=row.price,
-        stock_fetcher=stock_fetcher,
-        crypto_fetcher=crypto_fetcher,
-    )
-    save_currency = row.currency or currency_from_resolution
-
-    try:
-        tx = record_transaction(
-            owner=user,
-            product=asset,
-            transactionType=tx_type,
-            quantity=Decimal(str(row.quantity)),
-            price=price_final if price_final is not None else Decimal('0'),
-            date=row.trade_date,
-            currency=save_currency,
-            external_id=external_id,
+            source_row_index=idx, status=e.status, message=e.message
         )
     except serializers.ValidationError as e:
         return TransactionImportRowOutcome(
             source_row_index=idx, status="error", message=str(e.detail)
         )
-    except IntegrityError:
-        return TransactionImportRowOutcome(
-            source_row_index=idx,
-            status="skipped_duplicate",
-            message="external_id conflict",
-        )
-
     return TransactionImportRowOutcome(
-        source_row_index=idx,
-        status="created",
-        transaction_id=tx.id,
+        source_row_index=idx, status="created", transaction_id=tx.id
     )
 
 

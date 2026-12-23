@@ -99,6 +99,74 @@ def snapshots_to_value_series(
     return portfolio_value_series, total_invested_series
 
 
+def _cash_flows(total_invested: pd.Series) -> pd.Series:
+    """Money added or withdrawn each day; the first day is everything invested so far."""
+    return total_invested.diff().fillna(total_invested.iloc[0])
+
+
+def _portfolio_returns(
+    portfolio_value: pd.Series, total_invested: Optional[pd.Series]
+) -> pd.Series:
+    """Daily returns; with total_invested, deposits and withdrawals are excluded."""
+    if total_invested is None:
+        return portfolio_value.pct_change().dropna()
+    previous = portfolio_value.shift(1)
+    # r_t = (V_t - V_{t-1} - CF_t) / V_{t-1}; avoid div by zero
+    returns = (
+        portfolio_value - previous - _cash_flows(total_invested)
+    ) / previous.replace(0, np.nan)
+    returns = returns.dropna()
+    return returns[np.isfinite(returns)]
+
+
+def _annualized_ratio(excess_return: float, deviation: float) -> Optional[float]:
+    if deviation == 0 or np.isnan(deviation):
+        return None
+    return float(excess_return / deviation * np.sqrt(ANNUALIZATION_DAYS))
+
+
+def _benchmark_comparison(
+    portfolio_value: pd.Series,
+    benchmark_data: pd.Series,
+    total_invested: pd.Series,
+) -> Tuple[Optional[float], Optional[float]]:
+    """
+    Return (alpha, benchmark profit): the excess profit over the benchmark bought
+    with the same cash flows, relative to the money invested.
+    """
+    invested = float(total_invested.iloc[-1])
+    prices = benchmark_data.reindex(portfolio_value.index).ffill()
+    benchmark_value = _simulate_benchmark_value(
+        _cash_flows(total_invested), prices
+    ).iloc[-1]
+    if pd.isna(benchmark_value) or invested <= 0:
+        return None, None
+    portfolio_profit = float(portfolio_value.iloc[-1]) - invested
+    benchmark_profit = float(benchmark_value) - invested
+    return float((portfolio_profit - benchmark_profit) / invested), benchmark_profit
+
+
+def _capm_alpha(
+    portfolio_returns: pd.Series, benchmark_data: pd.Series
+) -> Optional[float]:
+    """Annualized intercept of portfolio returns regressed on benchmark returns."""
+    benchmark_returns = benchmark_data.pct_change().dropna()
+    common = portfolio_returns.index.intersection(benchmark_returns.index)
+    if len(common) < 2:
+        return None
+    portfolio = portfolio_returns.reindex(common).dropna()
+    benchmark = benchmark_returns.reindex(common).dropna()
+    valid = portfolio.notna() & benchmark.notna()
+    portfolio, benchmark = portfolio[valid], benchmark[valid]
+    if len(portfolio) < 2:
+        return None
+    try:
+        _, alpha_daily = np.polyfit(benchmark.values, portfolio.values, 1)
+    except (np.linalg.LinAlgError, ValueError, TypeError):
+        return None
+    return float(alpha_daily * ANNUALIZATION_DAYS)
+
+
 def calculateIndicators(
     portfolio_value: pd.Series,
     benchmark_data: pd.Series,
@@ -108,98 +176,43 @@ def calculateIndicators(
     Compute Sharpe, Sortino and Alpha from portfolio and benchmark series.
 
     When total_invested_series is provided:
-    - Returns are cash-flow adjusted: r_t = (V_t - V_{t-1} - CF_t) / V_{t-1},
-      so deposits/withdrawals do not distort Sharpe and Sortino.
+    - Returns are cash-flow adjusted, so deposits/withdrawals do not distort
+      Sharpe and Sortino.
     - Alpha = (portfolio_profit - benchmark_profit) / total_invested, i.e. excess
       return vs benchmark over the period (point-in-time comparison).
 
     When total_invested_series is not provided, falls back to pct_change returns
     and CAPM alpha (legacy). Annualization uses 252 trading days.
-    """
-    if portfolio_value is None or benchmark_data is None:
-        return None, None, None, None
-    if not isinstance(portfolio_value, pd.Series) or not isinstance(benchmark_data, pd.Series):
-        return None, None, None, None
-    if portfolio_value.empty or benchmark_data.empty:
-        return None, None, None, None
 
-    use_cf_adjusted = (
-        total_invested_series is not None
-        and isinstance(total_invested_series, pd.Series)
+    Returns (sharpe, sortino, alpha, benchmark_profit).
+    """
+    for series in (portfolio_value, benchmark_data):
+        if not isinstance(series, pd.Series) or series.empty:
+            return None, None, None, None
+
+    use_cash_flows = (
+        isinstance(total_invested_series, pd.Series)
         and not total_invested_series.empty
-        and len(total_invested_series) == len(portfolio_value)
         and total_invested_series.index.equals(portfolio_value.index)
     )
+    invested = total_invested_series if use_cash_flows else None
 
-    if use_cf_adjusted:
-        # Cash flow = change in total_invested; first day CF = total_invested on that day
-        cash_flow = total_invested_series.diff()
-        cash_flow = cash_flow.fillna(total_invested_series.iloc[0])
-        V_prev = portfolio_value.shift(1)
-        # r_t = (V_t - V_{t-1} - CF_t) / V_{t-1}; avoid div by zero
-        raw_returns = (portfolio_value - V_prev - cash_flow) / V_prev.replace(0, np.nan)
-        portfolio_returns = raw_returns.dropna()
-        portfolio_returns = portfolio_returns[np.isfinite(portfolio_returns)]
-    else:
-        portfolio_returns = portfolio_value.pct_change().dropna()
-
-    if len(portfolio_returns) < 2:
+    returns = _portfolio_returns(portfolio_value, invested)
+    if len(returns) < 2:
         return None, None, None, None
 
-    r_f_daily = RISK_FREE_RATE / ANNUALIZATION_DAYS
-    mean_ret = portfolio_returns.mean()
-    std_ret = portfolio_returns.std()
+    excess_return = returns.mean() - RISK_FREE_RATE / ANNUALIZATION_DAYS
+    sharpe = _annualized_ratio(excess_return, returns.std())
+    # Sortino uses the downside deviation only
+    sortino = _annualized_ratio(excess_return, returns[returns < 0].std())
 
-    # Sharpe (annualized)
-    if std_ret == 0 or np.isnan(std_ret):
-        sharpe_ratio = None
-    else:
-        sharpe_ratio = float((mean_ret - r_f_daily) / std_ret * np.sqrt(ANNUALIZATION_DAYS))
-
-    # Sortino (annualized; downside deviation)
-    downside_returns = portfolio_returns[portfolio_returns < 0]
-    if downside_returns.empty or downside_returns.std() == 0 or np.isnan(downside_returns.std()):
-        sortino_ratio = None
-    else:
-        sortino_ratio = float(
-            (mean_ret - r_f_daily) / downside_returns.std() * np.sqrt(ANNUALIZATION_DAYS)
+    if use_cash_flows:
+        alpha, benchmark_profit = _benchmark_comparison(
+            portfolio_value, benchmark_data, invested
         )
-
-    # Alpha and benchmark profit (same units as total_invested_series, e.g. USD)
-    benchmark_profit = None
-    if use_cf_adjusted:
-        # Point-in-time: excess profit vs benchmark (same cash flows)
-        total_inv = float(total_invested_series.iloc[-1])
-        portfolio_profit = float(portfolio_value.iloc[-1]) - total_inv
-        cash_flow_series = total_invested_series.diff().fillna(total_invested_series.iloc[0])
-        bench_prices = benchmark_data.reindex(portfolio_value.index).ffill()
-        benchmark_value_series = _simulate_benchmark_value(cash_flow_series, bench_prices)
-        bench_val_last = benchmark_value_series.iloc[-1]
-        if pd.isna(bench_val_last) or total_inv <= 0:
-            alpha = None
-        else:
-            benchmark_profit = float(bench_val_last) - total_inv
-            alpha = (portfolio_profit - benchmark_profit) / total_inv  # excess return ratio
-            alpha = float(alpha)
     else:
-        benchmark_returns = benchmark_data.pct_change().dropna()
-        common_idx = portfolio_returns.index.intersection(benchmark_returns.index)
-        if len(common_idx) < 2:
-            alpha = None
-        else:
-            pr = portfolio_returns.reindex(common_idx).dropna()
-            br = benchmark_returns.reindex(common_idx).dropna()
-            valid = pr.notna() & br.notna()
-            pr, br = pr[valid], br[valid]
-            if len(pr) < 2:
-                alpha = None
-            else:
-                try:
-                    _, alpha_daily = np.polyfit(br.values, pr.values, 1)
-                    alpha = float(alpha_daily * ANNUALIZATION_DAYS)
-                except (np.linalg.LinAlgError, ValueError, TypeError):
-                    alpha = None
-    return sharpe_ratio, sortino_ratio, alpha, benchmark_profit
+        alpha, benchmark_profit = _capm_alpha(returns, benchmark_data), None
+    return sharpe, sortino, alpha, benchmark_profit
 
 
 # -100 makes the frontend show "No data" (IndicatorsGaugeChart convention)

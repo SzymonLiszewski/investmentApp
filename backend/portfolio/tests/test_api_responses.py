@@ -85,6 +85,64 @@ class CompositionResponseTests(ApiTestCase):
         self.assertEqual(response.data["composition_by_asset"], [])
 
 
+@patch(
+    "portfolio.services.calculators.StockCalculator.get_current_value",
+    return_value=Decimal("50"),
+)
+class CompositionCurrencyTests(ApiTestCase):
+    def position(self, currency="USD", average="10", quantity="2"):
+        stock = Asset.objects.create(
+            symbol="TEST.WA", name="Test", asset_type=Asset.AssetType.STOCKS
+        )
+        UserAsset.objects.create(
+            owner=self.user, ownedAsset=stock, quantity=Decimal(quantity),
+            average_purchase_price=Decimal(average) if average else None,
+            currency=currency if average else None,
+        )
+        return stock
+
+    def get_position(self, converted):
+        def convert(_amount, from_currency, to_currency):
+            return converted(_amount, from_currency, to_currency)
+
+        with patch(CONVERT, side_effect=convert):
+            response = self.client.get(reverse("portfolio_composition"))
+        return response.data["assets"][0]
+
+    def test_stored_cost_is_converted(self, _price):
+        self.position(currency="USD")
+
+        row = self.get_position(lambda amount, *_: amount * 4)
+
+        self.assertEqual((row["total_cost"], row["average_purchase_price"]), (80.0, 40.0))
+
+    def test_failed_conversion_falls_back_to_transactions(self, _price):
+        stock = self.position(currency="USD")
+        Transactions.objects.create(
+            owner=self.user, product=stock, quantity=Decimal("2"),
+            price=Decimal("15"), date=date(2026, 1, 1), currency="PLN",
+        )
+
+        row = self.get_position(
+            lambda amount, source, _: None if source == "USD" else amount
+        )
+
+        self.assertEqual((row["total_cost"], row["average_purchase_price"]), (30.0, 15.0))
+
+    def test_no_cost_keeps_the_stored_average(self, _price):
+        self.position(currency="USD")
+
+        row = self.get_position(
+            lambda amount, source, _: None if source == "USD" else amount
+        )
+
+        # Current behaviour: the average stays in its own currency
+        self.assertEqual(
+            (row["total_cost"], row["average_purchase_price"], row["profit"]),
+            (None, 10.0, None),
+        )
+
+
 class SnapshotEndpointTests(ApiTestCase):
     def setUp(self):
         super().setUp()
