@@ -1,8 +1,10 @@
+import logging
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Optional
+from typing import Optional, Tuple, Union
 
 import pandas as pd
+from django.db import transaction
 from rest_framework import serializers
 
 from base.infrastructure.db import PriceRepository
@@ -11,6 +13,17 @@ from base.serializers import AssetSerializer
 from base.services import get_default_stock_fetcher, get_default_crypto_fetcher
 from portfolio.models import UserAsset, PortfolioSnapshot, Transactions
 from portfolio.services.asset_manager import AssetManager
+from portfolio.services.currency_converter import CurrencyConverter
+from portfolio.services.portfolio_snapshots import PortfolioSnapshotService
+
+logger = logging.getLogger(__name__)
+
+# Request fields that describe the asset, in the shape get_or_create_asset takes
+_ASSET_FIELDS = (
+    'symbol', 'name', 'asset_type', 'bond_type', 'bond_series', 'maturity_date',
+    'interest_rate_type', 'interest_rate', 'wibor_margin', 'inflation_margin',
+    'base_interest_rate', 'face_value',
+)
 
 
 def get_or_create_asset(
@@ -178,30 +191,139 @@ def resolve_price_for_date(
     return _get_price_at_date(series, target_date)
 
 
-def update_user_asset(transaction):
+def resolve_price_and_currency(
+    user,
+    asset,
+    *,
+    symbol: Optional[str],
+    asset_type: Optional[str],
+    trade_date: date,
+    price_value: Optional[Union[float, Decimal]],
+    stock_fetcher=None,
+    crypto_fetcher=None,
+) -> Tuple[Optional[Decimal], Optional[str]]:
+    """
+    Return (price, currency) for a new transaction. A missing price of a stock or
+    cryptocurrency is taken from market data and converted to the user's snapshot
+    currency; the returned currency is None when the given price is kept.
+    """
+    price = Decimal(str(price_value)) if price_value is not None else None
+    if price is not None and price > 0:
+        return price, None
+
+    market_price = None
+    if symbol and asset_type in ("stocks", "cryptocurrencies"):
+        market_price = resolve_price_for_date(
+            symbol,
+            asset_type,
+            trade_date,
+            stock_fetcher=stock_fetcher,
+            crypto_fetcher=crypto_fetcher,
+        )
+    if market_price is None:
+        return price, None
+    if market_price <= 0:
+        return market_price, None
+
+    target_currency = get_target_currency_for_user(user)
+    native_currency = AssetManager(
+        default_currency=target_currency
+    )._get_native_currency(asset)
+    if native_currency != target_currency:
+        converted = CurrencyConverter().convert(
+            market_price, native_currency, target_currency
+        )
+        if converted is not None:
+            market_price = converted
+    return market_price, target_currency
+
+
+def create_transaction(user, data) -> Transactions:
+    """
+    Create a transaction from validated TransactionSerializer data: find or create
+    the asset, fill in a missing price, save, then rebuild the user's snapshots.
+    """
+    asset = data.get('product') or get_or_create_asset(
+        **{name: data.get(name) for name in _ASSET_FIELDS}
+    )
+    price, market_currency = resolve_price_and_currency(
+        user,
+        asset,
+        symbol=data.get('symbol'),
+        asset_type=data.get('asset_type'),
+        trade_date=data.get('date') or date.today(),
+        price_value=data.get('price'),
+    )
+
+    fields = {
+        name: data[name]
+        for name in ('transactionType', 'quantity', 'date', 'currency', 'external_id')
+        if name in data
+    }
+    if market_currency is not None:
+        fields['currency'] = market_currency
+    tx = record_transaction(
+        owner=user,
+        product=asset,
+        price=price if price is not None else Decimal('0'),
+        **fields,
+    )
+
+    try:
+        PortfolioSnapshotService().build_snapshots_for_user(
+            user=user, start_date=tx.date, end_date=date.today(),
+        )
+    except Exception:
+        logger.exception("Snapshot rebuild failed after transaction creation")
+    return tx
+
+
+@transaction.atomic
+def record_transaction(**fields) -> Transactions:
+    """
+    Save a transaction and update the matching UserAsset as one unit:
+    if the position update fails, the transaction is not saved either.
+    """
+    tx = Transactions.objects.create(**fields)
+    update_user_asset(tx)
+    return tx
+
+
+@transaction.atomic
+def update_user_asset(tx):
     """
     Update or create UserAsset from a transaction.
-    Quantity: BUY adds, SELL subtracts.
+    Quantity: BUY adds, SELL subtracts. Selling more than is held raises
+    ValidationError (HTTP 400).
     Average purchase price: updated incrementally on BUY as weighted average
     (prev_avg * prev_qty + price * buy_qty) / (prev_qty + buy_qty); unchanged on SELL.
     If the new transaction's currency differs from the existing position currency,
     average and currency are recomputed from all transactions (via cost basis).
     """
-    user_product, created = UserAsset.objects.get_or_create(
-        owner=transaction.owner,
-        ownedAsset=transaction.product,
+    # Lock the position until commit, so concurrent updates wait instead of
+    # overwriting each other
+    user_product, created = UserAsset.objects.select_for_update().get_or_create(
+        owner=tx.owner,
+        ownedAsset=tx.product,
     )
     am = AssetManager()
-    is_buy = transaction.transactionType == Transactions.transaction_type.BUY
-    delta = transaction.quantity if is_buy else -transaction.quantity
+    is_buy = tx.transactionType == Transactions.transaction_type.BUY
+    delta = tx.quantity if is_buy else -tx.quantity
     prev_qty = Decimal('0') if created else user_product.quantity
-    new_quantity = max(Decimal('0'), prev_qty + delta)
+    new_quantity = prev_qty + delta
+    if new_quantity < 0:
+        raise serializers.ValidationError({
+            'quantity': [
+                f'Cannot sell {tx.quantity.normalize():f}: '
+                f'only {prev_qty.normalize():f} held.'
+            ]
+        })
 
     tx_currency = (
-        (transaction.currency or "").strip() or am._get_native_currency(transaction.product)
+        (tx.currency or "").strip() or am._get_native_currency(tx.product)
     )
 
-    if new_quantity <= 0:
+    if new_quantity == 0:
         user_product.quantity = Decimal('0')
         user_product.average_purchase_price = None
         user_product.currency = None
@@ -212,7 +334,7 @@ def update_user_asset(transaction):
     existing_currency = (user_product.currency or "").strip()
     if not created and existing_currency and tx_currency and existing_currency != tx_currency:
         cost_basis = am._get_cost_basis(
-            transaction.owner, transaction.product, new_quantity
+            tx.owner, tx.product, new_quantity
         )
         if cost_basis is not None and cost_basis > 0:
             user_product.average_purchase_price = cost_basis / new_quantity
@@ -227,12 +349,12 @@ def update_user_asset(transaction):
     # Incremental update: BUY = weighted average, SELL = average unchanged
     if is_buy:
         if created or user_product.average_purchase_price is None or not existing_currency:
-            user_product.average_purchase_price = transaction.price
+            user_product.average_purchase_price = tx.price
             user_product.currency = tx_currency or user_product.currency
         else:
             prev_avg = user_product.average_purchase_price
-            buy_qty = transaction.quantity
-            buy_cost = transaction.price * buy_qty
+            buy_qty = tx.quantity
+            buy_cost = tx.price * buy_qty
             new_qty = prev_qty + buy_qty
             user_product.average_purchase_price = (prev_avg * prev_qty + buy_cost) / new_qty
     # SELL: average and currency unchanged, only quantity already reduced to new_quantity

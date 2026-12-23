@@ -78,76 +78,77 @@ class PortfolioSnapshotService:
         if not transactions:
             return []
 
-        # Collect tradable symbols split by asset type
-        stock_symbols: List[str] = []
-        crypto_symbols: List[str] = []
-        for tx in transactions:
-            sym = tx.product.symbol
-            atype = tx.product.asset_type
-            if not sym:
-                continue
-            if atype == "stocks" and sym not in stock_symbols:
-                stock_symbols.append(sym)
-            elif atype == "cryptocurrencies" and sym not in crypto_symbols:
-                crypto_symbols.append(sym)
-
-        # Fetch historical prices via dedicated fetchers
-        historical_prices = self._fetch_historical_prices(
-            stock_symbols, crypto_symbols, start_date, end_date,
+        prices = self._fetch_historical_prices(
+            self._symbols_of_type(transactions, "stocks"),
+            self._symbols_of_type(transactions, "cryptocurrencies"),
+            start_date,
+            end_date,
         )
 
         # Running total of net cash invested (BUY adds, SELL subtracts)
-        total_invested_runner = Decimal("0")
+        total_invested = Decimal("0")
         tx_index = 0
 
-        # Build snapshots day by day
         snapshots: List[PortfolioSnapshot] = []
         current = start_date
         while current <= end_date:
             # Include any transactions on or before this day in total_invested
             while tx_index < len(transactions) and transactions[tx_index].date <= current:
-                tx = transactions[tx_index]
-                amount = tx.price * tx.quantity
-                from_currency = tx.currency or self.asset_manager._get_native_currency(tx.product)
-                if from_currency != currency:
-                    converted = self.asset_manager.currency_converter.convert(
-                        amount, from_currency, currency
-                    )
-                    if converted is not None:
-                        amount = converted
-                if tx.transactionType == Transactions.transaction_type.BUY:
-                    total_invested_runner += amount
-                else:
-                    total_invested_runner -= amount
+                total_invested += self._cash_flow(transactions[tx_index], currency)
                 tx_index += 1
 
-            positions = self._reconstruct_positions(transactions, current)
-
-            # Build a price-getter closure for this specific date
-            prices_for_date = historical_prices  # captured by ref
-            snap_date = current  # captured by value
-
-            def get_price(symbol, _d=snap_date, _p=prices_for_date):
-                return self._get_price_at_date(_p.get(symbol), _d)
-
-            total = self.asset_manager.value_positions(
-                positions, get_price, valuation_date=current,
-                target_currency=currency,
-            )
-
-            snap, _ = PortfolioSnapshot.objects.update_or_create(
+            snapshot, _ = PortfolioSnapshot.objects.update_or_create(
                 user=user,
                 date=current,
                 currency=currency,
                 defaults={
-                    "total_value": total,
-                    "total_invested": total_invested_runner,
+                    "total_value": self._value_on(transactions, prices, current, currency),
+                    "total_invested": total_invested,
                 },
             )
-            snapshots.append(snap)
+            snapshots.append(snapshot)
             current += timedelta(days=1)
 
         return snapshots
+
+    @staticmethod
+    def _symbols_of_type(transactions: list, asset_type: str) -> List[str]:
+        """Distinct symbols of one asset type, in order of first appearance."""
+        return list(dict.fromkeys(
+            tx.product.symbol
+            for tx in transactions
+            if tx.product.symbol and tx.product.asset_type == asset_type
+        ))
+
+    def _cash_flow(self, tx: Transactions, currency: str) -> Decimal:
+        """Money a transaction put in (BUY) or took out (SELL), in *currency*."""
+        amount = tx.price * tx.quantity
+        from_currency = tx.currency or self.asset_manager._get_native_currency(tx.product)
+        if from_currency != currency:
+            converted = self.asset_manager.currency_converter.convert(
+                amount, from_currency, currency
+            )
+            if converted is not None:
+                amount = converted
+        return amount if tx.transactionType == Transactions.transaction_type.BUY else -amount
+
+    def _value_on(
+        self,
+        transactions: list,
+        prices: Dict[str, pd.Series],
+        day: date,
+        currency: str,
+    ) -> Decimal:
+        """Value of the positions held on *day*, at that day's prices."""
+        def get_price(symbol):
+            return self._get_price_at_date(prices.get(symbol), day)
+
+        return self.asset_manager.value_positions(
+            self._reconstruct_positions(transactions, day),
+            get_price,
+            valuation_date=day,
+            target_currency=currency,
+        )
 
     # ------------------------------------------------------------------
     # Historical price fetching (delegates to dedicated fetchers)
@@ -255,3 +256,14 @@ class PortfolioSnapshotService:
         earlier = price_series.loc[earlier_mask]
         val = earlier.iloc[-1]
         return float(val) if pd.notna(val) else None
+
+
+def refresh_today_snapshot(user, currency: str) -> None:
+    """Rebuild today's snapshot; a failure only leaves the stored one in place."""
+    today = date.today()
+    try:
+        PortfolioSnapshotService(currency=currency).build_snapshots_for_user(
+            user, today, today, currency=currency
+        )
+    except Exception:
+        logger.exception("Refresh today snapshot failed")

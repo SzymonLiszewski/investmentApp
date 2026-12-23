@@ -27,6 +27,14 @@ class UserAsset(models.Model):
         help_text="Currency of average_purchase_price (e.g. PLN, USD).",
     )
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["owner", "ownedAsset"],
+                name="uniq_userasset_owner_asset",
+            ),
+        ]
+
 
 class Transactions(models.Model):
     id = models.AutoField(primary_key=True)

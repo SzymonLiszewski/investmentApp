@@ -146,14 +146,14 @@ class ImportNormalizedTransactionsTests(TestCase):
         ]
         mock_fetcher = MagicMock()
         with patch(
-            "portfolio.services.transaction_import_service.resolve_price_for_date",
+            "portfolio.services.transaction_service.resolve_price_for_date",
             return_value=50.0,
         ) as m_resolve:
             with patch(
                 "portfolio.services.transaction_import_service.PortfolioSnapshotService"
             ):
                 with patch(
-                    "portfolio.services.transaction_import_service.AssetManager"
+                    "portfolio.services.transaction_service.AssetManager"
                 ) as m_am:
                     inst = m_am.return_value
                     inst._get_native_currency.return_value = "PLN"
@@ -178,18 +178,57 @@ class ImportNormalizedTransactionsTests(TestCase):
                 product_id=self.asset.id,
             )
         ]
-        Transactions.objects.create(
-            owner=self.user,
-            product=self.asset,
-            transactionType=Transactions.transaction_type.BUY,
-            quantity=5,
-            price=10.0,
-            date=date(2026, 1, 1),
+        UserAsset.objects.create(
+            owner=self.user, ownedAsset=self.asset, quantity=5
         )
         with patch(
             "portfolio.services.transaction_import_service.PortfolioSnapshotService"
         ) as m_svc:
-            import_normalized_transactions(
+            result = import_normalized_transactions(
                 self.user, rows, rebuild_snapshots=False
             )
+        self.assertEqual(result.created_count, 1)
         m_svc.assert_not_called()
+
+    def _row(self, side, quantity, day, index):
+        return NormalizedTransactionImportRow(
+            transaction_type=side,
+            quantity=quantity,
+            price=10.0,
+            trade_date=date(2026, 1, day),
+            product_id=self.asset.id,
+            source_row_index=index,
+        )
+
+    def test_oversell_row_fails_without_blocking_other_rows(self):
+        rows = [
+            self._row("BUY", 1.0, 1, 1),
+            self._row("SELL", 2.0, 2, 2),
+            self._row("BUY", 3.0, 3, 3),
+        ]
+
+        result = import_normalized_transactions(
+            self.user, rows, rebuild_snapshots=False
+        )
+
+        self.assertEqual(
+            [o.status for o in result.outcomes], ["created", "error", "created"]
+        )
+        self.assertIn("only 1 held", result.outcomes[1].message)
+        self.assertEqual(Transactions.objects.count(), 2)
+        self.assertEqual(UserAsset.objects.get().quantity, 4)
+
+    def test_newest_first_file_is_processed_by_date(self):
+        rows = [
+            self._row("SELL", 2.0, 5, 1),
+            self._row("SELL", 1.0, 1, 2),
+            self._row("BUY", 3.0, 1, 3),
+        ]
+
+        result = import_normalized_transactions(
+            self.user, rows, rebuild_snapshots=False
+        )
+
+        self.assertEqual(result.created_count, 3)
+        self.assertEqual([o.source_row_index for o in result.outcomes], [1, 2, 3])
+        self.assertEqual(UserAsset.objects.get().quantity, 0)

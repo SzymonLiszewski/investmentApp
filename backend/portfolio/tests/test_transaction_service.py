@@ -2,14 +2,19 @@
 Unit tests for transaction_service (get_or_create_asset, resolve_price_for_date, update_user_asset).
 """
 from datetime import date, timedelta
-from unittest.mock import Mock
+from decimal import Decimal
+from unittest.mock import Mock, patch
 
 import pandas as pd
+from django.contrib.auth.models import User
 from django.test import TestCase
 
+from base.models import Asset
+from portfolio.models import Transactions, UserAsset
 from portfolio.services.transaction_service import (
     _PRICE_RESOLVE_DAYS_BACK,
     _PRICE_RESOLVE_DAYS_FORWARD,
+    record_transaction,
     resolve_price_for_date,
 )
 
@@ -126,3 +131,40 @@ class ResolvePriceForDateTests(TestCase):
         )
 
         self.assertEqual(result, 152.0)
+
+
+class RecordTransactionTests(TestCase):
+    """The transaction and the position are saved together or not at all."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username="atomic", password="x")
+        self.asset = Asset.objects.create(
+            symbol="TEST.WA", name="Test", asset_type=Asset.AssetType.STOCKS
+        )
+
+    def _record(self):
+        return record_transaction(
+            owner=self.user,
+            product=self.asset,
+            transactionType=Transactions.transaction_type.BUY,
+            quantity=Decimal("2"),
+            price=Decimal("10"),
+            date=date(2026, 1, 15),
+            currency="PLN",
+        )
+
+    def test_saves_transaction_and_position(self):
+        self._record()
+
+        self.assertEqual(Transactions.objects.count(), 1)
+        self.assertEqual(UserAsset.objects.get().quantity, Decimal("2"))
+
+    def test_rolls_back_transaction_when_position_update_fails(self):
+        with patch(
+            "portfolio.services.transaction_service.update_user_asset",
+            side_effect=RuntimeError("boom"),
+        ):
+            with self.assertRaises(RuntimeError):
+                self._record()
+
+        self.assertEqual(Transactions.objects.count(), 0)

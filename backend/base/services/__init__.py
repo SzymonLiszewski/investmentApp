@@ -26,12 +26,22 @@ __all__ = [
 ]
 
 
+def _mock_price_options():
+    """Mock prices continue from the stored history."""
+    from django.conf import settings
+    from base.infrastructure.db import PriceRepository
+    return {
+        'last_close': PriceRepository().get_last_close_before,
+        'volatility': settings.MOCK_PRICE_VOLATILITY,
+    }
+
+
 def get_default_stock_fetcher():
     """Factory: return the default StockDataFetcher implementation."""
     from django.conf import settings
     if getattr(settings, 'USE_MOCK_DATA_FETCHER', False):
         from base.infrastructure.providers.mock_fetchers import MockStockDataFetcher
-        return MockStockDataFetcher()
+        return MockStockDataFetcher(**_mock_price_options())
     from base.infrastructure.providers.yfinance_fetchers import YfinanceStockDataFetcher
     return YfinanceStockDataFetcher()
 
@@ -41,7 +51,7 @@ def get_default_crypto_fetcher():
     from django.conf import settings
     if getattr(settings, 'USE_MOCK_DATA_FETCHER', False):
         from base.infrastructure.providers.mock_fetchers import MockCryptoDataFetcher
-        return MockCryptoDataFetcher()
+        return MockCryptoDataFetcher(**_mock_price_options())
     from base.infrastructure.providers.yfinance_fetchers import YfinanceCryptoDataFetcher
     return YfinanceCryptoDataFetcher()
 

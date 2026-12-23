@@ -3,7 +3,7 @@ Asset manager for portfolio analysis and composition.
 """
 from datetime import date
 
-from typing import Callable, Dict, List, Optional, Any
+from typing import Callable, Dict, List, Optional, Any, Tuple
 from decimal import Decimal
 from django.contrib.auth.models import User
 from base.models import Asset
@@ -11,6 +11,11 @@ from portfolio.models import UserAsset, Transactions
 from .calculators import AssetCalculator, StockCalculator, BondCalculator, CryptoCalculator
 from base.services import get_default_stock_fetcher, get_default_crypto_fetcher
 from .currency_converter import CurrencyConverter
+from .bond_valuation import bond_terms_from_asset
+
+
+def _rounded(value: Optional[Decimal], places: int) -> Optional[float]:
+    return float(round(value, places)) if value is not None else None
 
 
 class AssetManager:
@@ -117,152 +122,149 @@ class AssetManager:
                 - 'composition_by_type': Breakdown by asset type
                 - 'composition_by_asset': Breakdown by individual asset (incl. cost & profit)
         """
-        # Use target currency or fall back to default
         currency = target_currency or self.default_currency
-        # Get all user assets
         user_assets = UserAsset.objects.filter(owner=user).select_related('ownedAsset')
 
-        assets_data = []
+        positions: List[Dict[str, Any]] = []
         total_value = Decimal('0')
-        composition_by_type: Dict[str, Decimal] = {}
-        composition_by_asset: List[Dict[str, Any]] = []
+        value_by_type: Dict[str, Decimal] = {}
 
         for user_asset in user_assets:
-            asset = user_asset.ownedAsset
-            asset_type = asset.asset_type
-
-            # Prepare asset data for calculator
-            asset_data = {
-                'symbol': asset.symbol,
-                'quantity': user_asset.quantity,
-                'name': asset.name,
-                'asset_type': asset_type,
-            }
-            
-            # Add bond-specific fields if asset is a bond
-            if asset_type == 'bonds':
-                first_transaction = Transactions.objects.filter(
-                    owner=user,
-                    product=asset
-                ).order_by('date', 'id').first()
-                
-                purchase_date = first_transaction.date if first_transaction else None
-                
-                asset_data.update({
-                    'bond_type': asset.bond_type,
-                    'face_value': asset.face_value or Decimal('100'),
-                    'maturity_date': asset.maturity_date,
-                    'interest_rate_type': asset.interest_rate_type,
-                    'interest_rate': asset.interest_rate,
-                    'wibor_margin': asset.wibor_margin,
-                    'inflation_margin': asset.inflation_margin,
-                    'base_interest_rate': asset.base_interest_rate,
-                    'wibor_type': '3M',  # Default
-                    'purchase_date': purchase_date,
-                })
-
-            # Get appropriate calculator
-            calculator = self._get_calculator_for_asset_type(asset_type)
-            
-            if calculator is None:
-                # Skip assets without calculator
-                continue
-
-            # Calculate current value in target currency
-            # Note: BondCalculator ignores target_currency (bonds are always in PLN)
-            current_value = calculator.get_current_value(asset_data, currency)
-
+            current_value = self._current_value(user, user_asset, currency)
             if current_value is None:
-                # Skip assets that couldn't be valued
+                # Assets without a calculator or a price are left out
                 continue
-
-            # Update totals
+            asset_type = user_asset.ownedAsset.asset_type
             total_value += current_value
-
-            # Update composition by type
-            if asset_type not in composition_by_type:
-                composition_by_type[asset_type] = Decimal('0')
-            composition_by_type[asset_type] += current_value
-
-            # Cost basis and profit (in target currency)
-            quantity = user_asset.quantity
-            total_cost_dec = None
-            average_purchase_price_dec = None
-            if quantity > 0 and user_asset.average_purchase_price is not None and user_asset.currency:
-                # Use stored average and currency when available
-                cost_basis_stored = user_asset.average_purchase_price * quantity
-                if user_asset.currency != currency:
-                    total_cost_dec = self.currency_converter.convert(
-                        cost_basis_stored, user_asset.currency, currency,
-                    )
-                else:
-                    total_cost_dec = cost_basis_stored
-                if total_cost_dec is not None and quantity:
-                    average_purchase_price_dec = total_cost_dec / quantity
-                else:
-                    average_purchase_price_dec = user_asset.average_purchase_price
-            if total_cost_dec is None:
-                # Fallback: compute from transactions
-                cost_basis = self._get_cost_basis(user, asset, quantity)
-                if cost_basis is not None and cost_basis > 0:
-                    native_currency = self._get_native_currency(asset)
-                    if native_currency != currency:
-                        total_cost_dec = self.currency_converter.convert(
-                            cost_basis, native_currency, currency,
-                        )
-                    else:
-                        total_cost_dec = cost_basis
-                    if quantity and total_cost_dec is not None:
-                        average_purchase_price_dec = total_cost_dec / quantity
-            if average_purchase_price_dec is None and total_cost_dec is not None and quantity:
-                average_purchase_price_dec = total_cost_dec / quantity
-            profit = (current_value - total_cost_dec) if total_cost_dec is not None else None
-            profit_percentage = (
-                (profit / total_cost_dec * 100) if total_cost_dec and total_cost_dec > 0 and profit is not None else None
+            value_by_type[asset_type] = value_by_type.get(asset_type, Decimal('0')) + current_value
+            positions.append(
+                self._describe_position(user, user_asset, current_value, currency)
             )
-
-            asset_info = {
-                'id': asset.id,
-                'symbol': asset.symbol,
-                'name': asset.name,
-                'asset_type': asset_type,
-                'quantity': float(quantity),
-                'current_value': float(current_value),
-                'average_purchase_price': float(round(average_purchase_price_dec, 4)) if average_purchase_price_dec is not None else None,
-                'total_cost': float(round(total_cost_dec, 2)) if total_cost_dec is not None else None,
-                'profit': float(round(profit, 2)) if profit is not None else None,
-                'profit_percentage': float(round(profit_percentage, 2)) if profit_percentage is not None else None,
-            }
-            assets_data.append(asset_info)
-            composition_by_asset.append(asset_info)
-
-        # Calculate percentages
-        composition_by_type_percent = {}
-        if total_value > 0:
-            for asset_type, value in composition_by_type.items():
-                percentage = (value / total_value) * 100
-                composition_by_type_percent[asset_type] = {
-                    'value': float(value),
-                    'percentage': float(percentage),
-                }
-
-        composition_by_asset_percent = []
-        if total_value > 0:
-            for asset_info in composition_by_asset:
-                asset_value = Decimal(str(asset_info['current_value']))
-                percentage = float((asset_value / total_value) * 100)
-                composition_by_asset_percent.append({
-                    **asset_info,
-                    'percentage': percentage,
-                })
 
         return {
             'total_value': float(total_value),
             'currency': currency,
-            'assets': assets_data,
-            'composition_by_type': composition_by_type_percent,
-            'composition_by_asset': composition_by_asset_percent,
+            'assets': positions,
+            'composition_by_type': self._shares_by_type(value_by_type, total_value),
+            'composition_by_asset': self._shares_by_asset(positions, total_value),
         }
+
+    def _current_value(
+        self, user: User, user_asset: UserAsset, currency: str
+    ) -> Optional[Decimal]:
+        """Current value of a position in *currency*, or None if it cannot be valued."""
+        asset = user_asset.ownedAsset
+        calculator = self._get_calculator_for_asset_type(asset.asset_type)
+        if calculator is None:
+            return None
+
+        asset_data = {
+            'symbol': asset.symbol,
+            'quantity': user_asset.quantity,
+            'name': asset.name,
+            'asset_type': asset.asset_type,
+        }
+        if asset.asset_type == 'bonds':
+            first_transaction = Transactions.objects.filter(
+                owner=user, product=asset
+            ).order_by('date', 'id').first()
+            asset_data.update(bond_terms_from_asset(asset))
+            asset_data['purchase_date'] = (
+                first_transaction.date if first_transaction else None
+            )
+        value = calculator.get_current_value(asset_data, currency)
+        if value is not None and asset.asset_type == 'bonds':
+            # BondCalculator ignores the target currency and always returns PLN
+            value = self._convert(value, 'PLN', currency)
+        return value
+
+    def _describe_position(
+        self, user: User, user_asset: UserAsset, current_value: Decimal, currency: str
+    ) -> Dict[str, Any]:
+        """One row of the composition: value, cost and profit in *currency*."""
+        asset = user_asset.ownedAsset
+        total_cost, average_price = self._position_cost(user, user_asset, currency)
+        profit = current_value - total_cost if total_cost is not None else None
+        profit_percentage = (
+            profit / total_cost * 100 if total_cost and total_cost > 0 else None
+        )
+        return {
+            'id': asset.id,
+            'symbol': asset.symbol,
+            'name': asset.name,
+            'asset_type': asset.asset_type,
+            'quantity': float(user_asset.quantity),
+            'current_value': float(current_value),
+            'average_purchase_price': _rounded(average_price, 4),
+            'total_cost': _rounded(total_cost, 2),
+            'profit': _rounded(profit, 2),
+            'profit_percentage': _rounded(profit_percentage, 2),
+        }
+
+    def _position_cost(
+        self, user: User, user_asset: UserAsset, currency: str
+    ) -> Tuple[Optional[Decimal], Optional[Decimal]]:
+        """
+        Return (total cost, average price) of a position in *currency*, from the
+        stored average or, failing that, from the transactions.
+        """
+        asset = user_asset.ownedAsset
+        quantity = user_asset.quantity
+        stored_average = None
+
+        if quantity > 0 and user_asset.average_purchase_price is not None and user_asset.currency:
+            total = self._convert(
+                user_asset.average_purchase_price * quantity, user_asset.currency, currency
+            )
+            if total is not None:
+                return total, total / quantity
+            # Shown unconverted if the transactions give nothing either
+            stored_average = user_asset.average_purchase_price
+
+        cost_basis = self._get_cost_basis(user, asset, quantity)
+        if cost_basis is None or cost_basis <= 0:
+            return None, stored_average
+        total = self._convert(cost_basis, self._get_native_currency(asset), currency)
+        if total is None or not quantity:
+            return total, stored_average
+        return total, total / quantity
+
+    def _convert(
+        self, amount: Decimal, from_currency: str, to_currency: str
+    ) -> Optional[Decimal]:
+        if from_currency == to_currency:
+            return amount
+        return self.currency_converter.convert(amount, from_currency, to_currency)
+
+    @staticmethod
+    def _shares_by_type(
+        value_by_type: Dict[str, Decimal], total_value: Decimal
+    ) -> Dict[str, Dict[str, float]]:
+        if total_value <= 0:
+            return {}
+        return {
+            asset_type: {
+                'value': float(value),
+                'percentage': float(value / total_value * 100),
+            }
+            for asset_type, value in value_by_type.items()
+        }
+
+    @staticmethod
+    def _shares_by_asset(
+        positions: List[Dict[str, Any]], total_value: Decimal
+    ) -> List[Dict[str, Any]]:
+        if total_value <= 0:
+            return []
+        return [
+            {
+                **position,
+                'percentage': float(
+                    Decimal(str(position['current_value'])) / total_value * 100
+                ),
+            }
+            for position in positions
+        ]
 
     # ---- Generic position valuation (used by SnapshotService & others) ----
 

@@ -39,6 +39,8 @@ ENABLE_ML_FUNCTIONS = os.environ.get('ENABLE_ML_FUNCTIONS', 'false').lower() == 
 
 # Use mock stock/crypto data fetchers (no external API). For local dev and tests.
 USE_MOCK_DATA_FETCHER = os.environ.get('USE_MOCK_DATA_FETCHER', 'false').lower() == 'true'
+# Largest daily move of a mock price (0.02 = 2%); 0 keeps prices constant.
+MOCK_PRICE_VOLATILITY = float(os.environ.get('MOCK_PRICE_VOLATILITY', '0.02'))
 
 # --- External API keys (empty = do not call that API) ---
 ALPHAVANTAGE_API_KEY = load_optional_from_file_or_env(

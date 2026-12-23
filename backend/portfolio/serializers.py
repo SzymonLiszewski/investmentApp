@@ -67,3 +67,58 @@ class TransactionSerializer(serializers.ModelSerializer):
                       'wibor_margin', 'inflation_margin', 'base_interest_rate', 'face_value']:
             validated_data.pop(field, None)
         return Transactions.objects.create(**validated_data)
+
+
+_DATE_ERROR = 'Invalid {} format. Use YYYY-MM-DD'
+
+
+def _date_field(name):
+    return serializers.DateField(
+        required=False, input_formats=['%Y-%m-%d'],
+        error_messages={'invalid': _DATE_ERROR.format(name)},
+    )
+
+
+def _number_field(**kwargs):
+    return serializers.DecimalField(
+        max_digits=None, decimal_places=None, required=False, **kwargs
+    )
+
+
+class BondCalculationSerializer(serializers.Serializer):
+    """Input of the bond calculator: an existing bond, or its parameters."""
+    quantity = serializers.DecimalField(
+        max_digits=None, decimal_places=None,
+        error_messages={'required': 'Quantity is required'},
+    )
+    purchase_date = _date_field('purchase_date')
+    projected_inflation = _number_field()
+    asset_id = serializers.IntegerField(required=False)
+    maturity_date = _date_field('maturity_date')
+    face_value = _number_field(default=Decimal('100'))
+    interest_rate_type = serializers.CharField(default='fixed', allow_blank=True, allow_null=True)
+    interest_rate = _number_field(default=None)
+    wibor_margin = _number_field(default=None)
+    inflation_margin = _number_field(default=None)
+    base_interest_rate = _number_field(default=None)
+    wibor_type = serializers.CharField(default='3M', allow_blank=True, allow_null=True)
+
+    # For these, an empty value or 0 means "not given"
+    _OPTIONAL_WHEN_EMPTY = (
+        'quantity', 'purchase_date', 'projected_inflation', 'asset_id', 'maturity_date',
+        'interest_rate', 'wibor_margin', 'inflation_margin', 'base_interest_rate',
+    )
+
+    def to_internal_value(self, data):
+        given = {
+            key: value for key, value in data.items()
+            if value or key not in self._OPTIONAL_WHEN_EMPTY
+        }
+        return super().to_internal_value(given)
+
+    def validate(self, data):
+        if not data.get('asset_id') and not data.get('maturity_date'):
+            raise serializers.ValidationError(
+                'maturity_date is required when asset_id is not provided'
+            )
+        return data

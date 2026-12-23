@@ -59,3 +59,13 @@ def get_wibor_for_date(target_date, wibor_type: str = '3M') -> Optional[Decimal]
     if wibor_type.upper() == '6M':
         return data.wibor_6m
     return data.wibor_3m
+
+
+def get_economic_data_history(start_date=None, end_date=None, limit: int = 50):
+    """Newest first, optionally limited to a date range."""
+    queryset = EconomicData.objects.all()
+    if start_date:
+        queryset = queryset.filter(date__gte=start_date)
+    if end_date:
+        queryset = queryset.filter(date__lte=end_date)
+    return queryset.order_by('-date')[:limit]

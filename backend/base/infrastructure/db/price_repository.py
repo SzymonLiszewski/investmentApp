@@ -232,6 +232,17 @@ class PriceRepository(AbstractPriceRepository):
         )
         return latest
 
+    def get_last_close_before(
+        self, symbol: str, day: date
+    ) -> Optional[Tuple[date, Decimal]]:
+        """Return (date, close) of the newest record older than *day*, or None."""
+        return (
+            PriceHistory.objects.filter(symbol=symbol, date__lt=day)
+            .order_by("-date")
+            .values_list("date", "close")
+            .first()
+        )
+
     def get_close_prices(
         self,
         symbol: str,
