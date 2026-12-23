@@ -1,0 +1,258 @@
+"""
+Pins the current API responses before refactoring views and services.
+External data is patched at the repository/converter level, so these tests
+do not depend on which module calls it.
+"""
+from datetime import date, timedelta
+from decimal import Decimal
+from unittest.mock import patch
+
+from django.contrib.auth.models import User
+from django.urls import reverse
+from rest_framework.test import APITestCase
+
+from base.models import Asset
+from portfolio.models import PortfolioSnapshot, Transactions, UserAsset
+
+PRICES = "base.infrastructure.db.price_repository.PriceRepository"
+CONVERT = "portfolio.services.currency_converter.CurrencyConverter.convert"
+
+
+class ApiTestCase(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="api", password="x")
+        self.client.force_authenticate(self.user)
+
+    def make_bond(self, **overrides):
+        fields = {
+            "symbol": "TOS0199",
+            "name": "Bond",
+            "asset_type": Asset.AssetType.BONDS,
+            "bond_type": "TOS",
+            "maturity_date": date(2099, 1, 1),
+            "interest_rate_type": "fixed",
+            "interest_rate": Decimal("5.00"),
+            "face_value": Decimal("100.00"),
+        }
+        fields.update(overrides)
+        return Asset.objects.create(**fields)
+
+
+class CompositionResponseTests(ApiTestCase):
+    def test_composition_of_one_position(self):
+        # A bond with no purchase date is valued at face value
+        bond = self.make_bond()
+        UserAsset.objects.create(
+            owner=self.user, ownedAsset=bond, quantity=Decimal("2"),
+            average_purchase_price=Decimal("80"), currency="PLN",
+        )
+
+        response = self.client.get(reverse("portfolio_composition"))
+
+        position = {
+            "id": bond.id, "symbol": "TOS0199", "name": "Bond",
+            "asset_type": "bonds", "quantity": 2.0, "current_value": 200.0,
+            "average_purchase_price": 80.0, "total_cost": 160.0,
+            "profit": 40.0, "profit_percentage": 25.0,
+        }
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, {
+            "total_value": 200.0,
+            "currency": "PLN",
+            "assets": [position],
+            "composition_by_type": {"bonds": {"value": 200.0, "percentage": 100.0}},
+            "composition_by_asset": [{**position, "percentage": 100.0}],
+        })
+
+    def test_cost_falls_back_to_transactions(self):
+        bond = self.make_bond()
+        UserAsset.objects.create(owner=self.user, ownedAsset=bond, quantity=Decimal("2"))
+        Transactions.objects.create(
+            owner=self.user, product=bond, quantity=Decimal("2"),
+            price=Decimal("90"), date=date.today(),
+        )
+
+        response = self.client.get(reverse("portfolio_composition"))
+
+        self.assertEqual(response.data["assets"][0]["total_cost"], 180.0)
+        self.assertEqual(response.data["assets"][0]["average_purchase_price"], 90.0)
+
+    def test_empty_portfolio(self):
+        response = self.client.get(reverse("portfolio_composition"))
+
+        self.assertEqual(response.data["total_value"], 0.0)
+        self.assertEqual(response.data["composition_by_type"], {})
+        self.assertEqual(response.data["composition_by_asset"], [])
+
+
+class SnapshotEndpointTests(ApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.days = [date.today() - timedelta(days=n) for n in (4, 3, 2, 1)]
+        for day, value in zip(self.days, (100, 110, 99, 120)):
+            PortfolioSnapshot.objects.create(
+                user=self.user, date=day, currency="USD",
+                total_value=Decimal(value), total_invested=Decimal("100"),
+            )
+
+    def test_value_history(self):
+        response = self.client.get(
+            reverse("portfolio_value_history"), {"currency": "USD"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 4)
+        self.assertEqual(response.data[0], {
+            "date": self.days[0].isoformat(), "total_value": 100.0,
+            "total_invested": 100.0, "currency": "USD",
+        })
+
+    def test_invalid_date_is_rejected(self):
+        for name in ("portfolio_value_history", "portfolio_indicators"):
+            response = self.client.get(reverse(name), {"start_date": "nope"})
+
+            self.assertEqual(response.status_code, 400, name)
+            self.assertIn("error", response.json())
+
+    def test_indicators(self):
+        benchmark = dict(zip(self.days, map(Decimal, (1000, 1010, 1005, 1020))))
+        with patch(f"{PRICES}.get_price_history", return_value=benchmark):
+            response = self.client.get(
+                reverse("portfolio_indicators"), {"currency": "USD"}
+            )
+
+        data = response.json()
+        self.assertEqual(
+            sorted(data), ["alpha", "benchmark_profit", "sharpe", "sortino"]
+        )
+        self.assertAlmostEqual(data["sharpe"], 7.0952, places=3)
+        self.assertEqual(data["sortino"], -100)  # one losing day: no deviation
+        self.assertAlmostEqual(data["alpha"], 0.18, places=6)
+        self.assertAlmostEqual(data["benchmark_profit"], 2.0, places=6)
+
+    def test_indicators_without_snapshots(self):
+        response = self.client.get(
+            reverse("portfolio_indicators"), {"currency": "EUR"}
+        )
+
+        self.assertEqual(response.json(), {"sharpe": -100, "sortino": -100, "alpha": -100})
+
+
+class BondCalculateResponseTests(ApiTestCase):
+    def calculate(self, **data):
+        return self.client.post(reverse("bonds_calculate"), data, format="json")
+
+    def test_bought_today_is_worth_face_value(self):
+        bond = self.make_bond()
+
+        response = self.calculate(asset_id=bond.id, quantity=10)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, {
+            "current_value": 1000.0, "interest_rate": 5.0, "interest_accrued": 0.0,
+            "face_value_total": 1000.0, "quantity": 10.0,
+        })
+
+    def test_interest_accrues_from_purchase_date(self):
+        purchased = date.today() - timedelta(days=73)
+
+        response = self.calculate(
+            quantity=10, purchase_date=purchased.isoformat(),
+            maturity_date="2099-01-01", interest_rate=5,
+        )
+
+        # 1000 * 5% * 73 / 365
+        self.assertEqual(response.data["interest_accrued"], 10.0)
+
+    def test_errors(self):
+        cases = [
+            ({}, 400, "Quantity is required"),
+            ({"quantity": 1, "purchase_date": "x"}, 400,
+             "Invalid purchase_date format. Use YYYY-MM-DD"),
+            ({"quantity": 1}, 400,
+             "maturity_date is required when asset_id is not provided"),
+            ({"quantity": 1, "maturity_date": "x"}, 400,
+             "Invalid maturity_date format. Use YYYY-MM-DD"),
+            ({"quantity": 1, "asset_id": 999}, 404, "Bond not found"),
+        ]
+        for data, status, message in cases:
+            response = self.calculate(**data)
+
+            self.assertEqual(response.status_code, status, data)
+            self.assertEqual(response.data, {"error": message}, data)
+
+
+class BondDataResponseTests(ApiTestCase):
+    def setUp(self):
+        super().setUp()
+        # Staff, so these stay valid once writing economic data is restricted
+        self.user.is_staff = True
+        self.user.save()
+
+    def test_series(self):
+        bond = self.make_bond()
+        expected = [{
+            "id": bond.id, "symbol": "TOS0199", "name": "Bond", "bond_type": "TOS",
+            "bond_series": bond.bond_series, "maturity_date": "2099-01-01",
+            "interest_rate_type": "fixed", "interest_rate": 5.0,
+            "wibor_margin": None, "inflation_margin": None,
+            "base_interest_rate": None, "face_value": 100.0,
+        }]
+
+        self.assertEqual(self.client.get(reverse("bonds_series")).data, expected)
+        self.assertEqual(
+            self.client.get(reverse("bonds_series_by_type", args=["TOS"])).data, expected
+        )
+        self.assertEqual(
+            self.client.get(reverse("bonds_series_by_type", args=["EDO"])).data, []
+        )
+
+    def test_economic_data_write_and_read(self):
+        url = reverse("economic_data")
+        payload = {
+            "date": "2026-01-15", "wibor_3m": 5.5, "wibor_6m": 5.6, "inflation_cpi": 3.1,
+        }
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+        created = self.client.post(url, payload, format="json")
+        updated = self.client.post(url, payload, format="json")
+
+        self.assertEqual((created.status_code, updated.status_code), (201, 200))
+        self.assertEqual(created.data, {**payload, "created": True})
+        self.assertEqual(self.client.get(url).data, payload)
+        self.assertEqual(
+            self.client.get(reverse("economic_data_history")).data, [payload]
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse("economic_data_history"), {"start_date": "2026-02-01"}
+            ).data,
+            [],
+        )
+
+    def test_economic_data_validation(self):
+        response = self.client.post(reverse("economic_data"), {}, format="json")
+        self.assertEqual(response.status_code, 400)
+
+        response = self.client.get(
+            reverse("economic_data_history"), {"end_date": "x"}
+        )
+        self.assertEqual(response.data, {"error": "Invalid end_date format. Use YYYY-MM-DD"})
+
+
+class CreateTransactionPriceTests(ApiTestCase):
+    @patch("portfolio.views.transactions.PortfolioSnapshotService")
+    def test_missing_price_is_resolved_and_converted(self, _snapshots):
+        Asset.objects.create(symbol="AAPL", name="Apple", asset_type=Asset.AssetType.STOCKS)
+        history = {date(2026, 1, 15): Decimal("10")}
+
+        with patch(f"{PRICES}.get_price_history", return_value=history), \
+                patch(CONVERT, return_value=Decimal("40")):
+            response = self.client.post(reverse("transactions"), {
+                "symbol": "AAPL", "asset_type": "stocks", "transactionType": "B",
+                "quantity": "1", "date": "2026-01-15",
+            }, format="json")
+
+        self.assertEqual(response.status_code, 201)
+        saved = Transactions.objects.get()
+        self.assertEqual((saved.price, saved.currency), (Decimal("40"), "PLN"))
