@@ -6,6 +6,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 
 from ..models import Asset, EconomicData
+from ..permissions import IsAdminOrReadOnly
 from ..selectors.economic_data import get_latest_economic_data
 
 
@@ -62,7 +63,7 @@ def getBondSeriesByType(request, bond_type):
 
 
 @api_view(['GET', 'POST'])
-@permission_classes([AllowAny])
+@permission_classes([IsAdminOrReadOnly])
 def getEconomicData(request):
     if request.method == 'GET':
         latest = get_latest_economic_data()

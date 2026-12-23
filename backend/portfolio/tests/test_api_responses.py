@@ -230,6 +230,22 @@ class BondDataResponseTests(ApiTestCase):
             [],
         )
 
+    def test_only_staff_can_write_economic_data(self):
+        url = reverse("economic_data")
+        payload = {
+            "date": "2026-01-15", "wibor_3m": 1, "wibor_6m": 1, "inflation_cpi": 1,
+        }
+        self.user.is_staff = False
+        self.user.save()
+
+        as_user = self.client.post(url, payload, format="json")
+        self.client.force_authenticate(None)
+        as_anonymous = self.client.post(url, payload, format="json")
+
+        self.assertEqual((as_user.status_code, as_anonymous.status_code), (403, 401))
+        # Nothing was written, and reading stays public
+        self.assertEqual(self.client.get(url).status_code, 404)
+
     def test_economic_data_validation(self):
         response = self.client.post(reverse("economic_data"), {}, format="json")
         self.assertEqual(response.status_code, 400)
