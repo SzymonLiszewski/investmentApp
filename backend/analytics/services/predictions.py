@@ -1,6 +1,6 @@
 import os
 import pickle
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import numpy as np
 import pandas as pd
@@ -13,6 +13,13 @@ from base.services import get_default_stock_fetcher
 
 # SMA-50 is the longest feature lookback; SARIMA needs a comparable minimum to fit.
 MIN_HISTORY_POINTS = 60
+# The models get at least this much history, however short the charted range is.
+MIN_MODEL_HISTORY = timedelta(days=365)
+
+
+def model_start_date(start_date: date, end_date: date) -> date:
+    """First day of the history a forecast model is fitted on."""
+    return min(start_date, end_date - MIN_MODEL_HISTORY)
 
 
 def _get_historical_close_series(symbol: str, start_date: str, end_date: str) -> pd.Series:
@@ -86,21 +93,22 @@ def sarima_forecast(ticker, start_date, end_date, predicted_days=30):
             f"{len(close_prices)} points, need at least {MIN_HISTORY_POINTS}"
         )
 
-    model = SARIMAX(close_prices, order=(1, 1, 1), seasonal_order=(1, 1, 1, 12))
+    # Values only: statsmodels >= 0.15 raises on a date index without a fixed
+    # frequency (holiday gaps), and the forecast dates are built below anyway.
+    model = SARIMAX(close_prices.to_numpy(), order=(1, 1, 1), seasonal_order=(1, 1, 1, 12))
     model_fit = model.fit(disp=False)
 
     forecast = model_fit.get_forecast(steps=predicted_days)
-    # conf_int() column names depend on the series name -> access positionally.
-    forecast_ci = forecast.conf_int()
-    forecast_values = forecast.predicted_mean
+    forecast_ci = np.asarray(forecast.conf_int())
+    forecast_values = np.asarray(forecast.predicted_mean)
 
     last_date = datetime.strptime(end_date, "%Y-%m-%d")
     return [
         {
             "date": (last_date + timedelta(days=i + 1)).strftime("%Y-%m-%d"),
-            "predicted": float(forecast_values.iloc[i]),
-            "lower": float(forecast_ci.iloc[i, 0]),
-            "upper": float(forecast_ci.iloc[i, 1]),
+            "predicted": float(forecast_values[i]),
+            "lower": float(forecast_ci[i, 0]),
+            "upper": float(forecast_ci[i, 1]),
         }
         for i in range(predicted_days)
     ]

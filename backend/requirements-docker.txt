@@ -1,31 +1,31 @@
 # Slim requirements for Docker (no ML stack - use ENABLE_ML_FUNCTIONS=false).
 # For full features (sentiment, LSTM), use requirements.txt and set ENABLE_ML_FUNCTIONS=true.
-Django
-gunicorn
-django-cors-headers
-django-prometheus
-djangorestframework
-djangorestframework-simplejwt
-PyJWT
-python-decouple
-psycopg2-binary
+Django==6.0.11
+gunicorn==27.0.1
+django-cors-headers==4.9.0
+django-prometheus==2.5.0
+djangorestframework==3.18.3
+djangorestframework-simplejwt==5.5.1
+PyJWT==2.15.1
+python-decouple==3.8
+psycopg2-binary==2.9.13
 
 # Data & market
-yfinance
-pandas
-numpy
-ta
-feedparser
-newsdataapi
-forex-python
+yfinance==1.9.0
+pandas==3.1.2
+numpy==2.5.5
+ta==0.11.0
+feedparser==6.0.14
+newsdataapi==0.5.0
+forex-python==1.9.2
 
 # Analytics (linear regression, SARIMAX - no LSTM/transformers)
-scikit_learn
-statsmodels>=0.14.2
+scikit_learn==1.10.0
+statsmodels==0.15.0
 
 # Background tasks (nightly model training)
-celery[redis]>=5.4
-redis>=5.0
+celery[redis]==5.7.0
+redis==8.2.1
 
 # file processing
-openpyxl
+openpyxl==3.1.5

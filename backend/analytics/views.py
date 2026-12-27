@@ -5,7 +5,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 
 from .selectors.forecasts import get_stored_sarima_forecast
-from .services.predictions import sarima_forecast
+from .services.predictions import model_start_date, sarima_forecast
 from .services.regression_model import predict_with_regression
 from .services.sentiment import analyze_sentiment
 from base.infrastructure.db import PriceRepository
@@ -37,13 +37,14 @@ def predictView(request, ticker):
     fetcher = get_default_stock_fetcher()
     prices = repo.get_price_history(ticker, start_date, end_date, fetcher)
     data = {d.isoformat(): float(v) for d, v in prices.items()}
+    model_start = model_start_date(start_date, end_date).isoformat()
 
     if model == 'sarima':
         forecast = get_stored_sarima_forecast(ticker)
         source = 'precomputed'
         if forecast is None:
             try:
-                forecast = sarima_forecast(ticker, start_date.isoformat(), end_date.isoformat())
+                forecast = sarima_forecast(ticker, model_start, end_date.isoformat())
             except ValueError as exc:
                 return Response({'error': str(exc)}, status=400)
             source = 'on_demand'
@@ -51,7 +52,7 @@ def predictView(request, ticker):
 
     try:
         prediction = predict_with_regression(
-            ticker, start_date.isoformat(), end_date.isoformat()
+            ticker, model_start, end_date.isoformat()
         )
     except ValueError as exc:
         return Response({'error': str(exc)}, status=400)
