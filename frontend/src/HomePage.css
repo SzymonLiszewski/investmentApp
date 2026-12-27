@@ -24,7 +24,10 @@
   padding-bottom: 24px;
 }
 
+/* Above .hero-card, which would otherwise cover the search suggestions on mobile. */
 .hero-copy {
+  position: relative;
+  z-index: 1;
   animation: fadeUp 0.5s ease both;
 }
 

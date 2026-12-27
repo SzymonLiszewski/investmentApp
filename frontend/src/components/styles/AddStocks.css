@@ -1,14 +1,156 @@
-.add-stocks-container {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  min-height: 100vh;
+/* Add Assets form: the login card (AuthForm.css) with labelled fields.
+   The page is in normal flow, so a form taller than the screen scrolls. */
+
+.add-asset-page {
+  display: flex;
+  justify-content: center;
+  padding: 2.5rem 1rem;
+  box-sizing: border-box;
+}
+
+.add-asset-card {
+  max-width: 520px;
+  box-sizing: border-box;
+  text-align: left;
+}
+
+.asset-field {
+  min-width: 0;
+}
+
+.asset-label {
+  display: block;
+  margin-bottom: 0.35rem;
+  padding: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.asset-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.add-asset-card .auth-input:disabled {
+  color: var(--ink-soft);
+  background-color: var(--bg);
+  text-overflow: ellipsis;
+}
+
+.asset-select {
+  padding-right: 2.25rem;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%238d86a0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.9rem center;
+  background-size: 12px 8px;
+}
+
+.add-asset-card .auth-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Segmented switch */
+.asset-segmented {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.asset-segments {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--accent-soft);
+  border-radius: 12px;
+}
+
+.asset-segment {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Invisible but still on top, so it takes the clicks and keyboard focus. */
+.asset-segment input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.asset-segment span {
   display: flex;
   align-items: center;
   justify-content: center;
+  min-height: 2.25rem;
+  padding: 0 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--ink-soft);
+  border-radius: 9px;
+  transition: background 0.2s, color 0.2s;
+}
+
+.asset-segment input:checked + span {
+  color: var(--accent);
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+}
+
+.asset-segment input:focus-visible + span {
+  box-shadow: 0 0 0 3px rgba(147, 112, 219, 0.35);
+}
+
+/* Search suggestions */
+.asset-option {
+  display: flex;
+  gap: 12px;
   width: 100%;
-  margin: 0;
-  padding: 0;
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+}
+
+.asset-option-symbol {
+  flex-shrink: 0;
+  min-width: 56px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.asset-option-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-soft);
+}
+
+@media (max-width: 480px) {
+  .add-asset-page {
+    padding: 1.25rem 0.75rem;
+  }
+
+  .add-asset-card {
+    padding: 1.75rem 1.25rem;
+  }
+
+  .asset-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .asset-segment span {
+    padding: 0 0.3rem;
+    font-size: 0.8rem;
+  }
 }

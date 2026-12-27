@@ -3,25 +3,35 @@
 .stock-page {
     max-width: 1720px;
     margin: 0 auto;
-    padding: 8px 16px 72px;
+    padding: 24px 16px 72px;
     box-sizing: border-box;
     text-align: left;
 }
 
-/* Watchlist row: search + ticker chips, horizontally scrollable on mobile */
+/* Watchlist row: search + ticker chips (search on its own line on mobile).
+   Only the chips scroll: overflow on the row would clip the suggestions, and
+   the z-index keeps them above the animated sections below. */
 .watchlist-row {
     display: flex;
     gap: 12px;
-    align-items: center;
+    flex-direction: column;
+    position: relative;
+    z-index: 10;
     margin-bottom: 28px;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    padding-bottom: 4px;
     animation: fadeUp 0.4s ease both;
 }
 
 .watchlist-row .hero-search-compact {
-    min-width: 200px;
+    max-width: none;
+}
+
+.watchlist-chips {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    min-width: 0;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
 }
 
 .watch-chip {
@@ -200,6 +210,15 @@
     .stock-page {
         padding-left: 24px;
         padding-right: 24px;
+    }
+
+    .watchlist-row {
+        flex-direction: row;
+        align-items: center;
+    }
+
+    .watchlist-row .hero-search-compact {
+        max-width: 320px;
     }
 
     .stock-head {
