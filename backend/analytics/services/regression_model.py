@@ -1,6 +1,7 @@
 import logging
 import os
 import threading
+import uuid
 from datetime import date, datetime, timedelta, timezone
 
 import joblib
@@ -64,9 +65,14 @@ def train_and_save_regression_model(history_days: int = 1825) -> dict:
 
     path = _model_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp_path = path + ".tmp"
-    joblib.dump(payload, tmp_path)
-    os.replace(tmp_path, path)
+    # Unique name: concurrent trainings must not move each other's temp file
+    tmp_path = f"{path}.{uuid.uuid4().hex}.tmp"
+    try:
+        joblib.dump(payload, tmp_path)
+        os.replace(tmp_path, path)
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
     logger.info(
         "Regression model trained on %s (%d samples) and saved to %s",
         INDEX_SYMBOL, len(y), path,

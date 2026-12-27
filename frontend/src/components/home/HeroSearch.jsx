@@ -9,12 +9,16 @@ import './HeroSearch.css';
 const SEARCH_OPTIONS = { assetType: 'stocks', limit: 8 };
 
 // variant="compact" renders a smaller field without the Analyze button
-// (used on the stock and news pages). Picking a stock opens `${basePath}/SYMBOL`.
+// (used on the stock and news pages). Picking a stock opens `${basePath}/SYMBOL`,
+// unless onSelect is given: it gets the picked asset, or just { symbol } when the
+// typed text matches nothing in the database.
 const HeroSearch = ({
   variant = 'hero',
   placeholder = 'Search stocks and ETFs — e.g. AAPL, Tesla…',
   inputRef,
   basePath = '/analysis2',
+  label = 'Search stocks and ETFs',
+  onSelect,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [open, setOpen] = useState(false);
@@ -44,9 +48,13 @@ const HeroSearch = ({
     setOpen(true);
   };
 
-  const goToSymbol = (symbol) => {
+  const selectAsset = (asset) => {
     setOpen(false);
-    navigate(`${basePath}/${symbol.trim().toUpperCase()}`);
+    if (onSelect) {
+      onSelect(asset);
+    } else {
+      navigate(`${basePath}/${asset.symbol.trim().toUpperCase()}`);
+    }
   };
 
   const handleAnalyze = async (event) => {
@@ -55,7 +63,8 @@ const HeroSearch = ({
     if (!query) return;
     // The visible suggestions are debounced and may lag behind the typed text.
     const results = await searchAssets(query, SEARCH_OPTIONS).catch(() => []);
-    goToSymbol(resolveSymbol(query, results));
+    const symbol = resolveSymbol(query, results);
+    selectAsset(results.find((asset) => asset.symbol === symbol) ?? { symbol });
   };
 
   return (
@@ -83,7 +92,7 @@ const HeroSearch = ({
             onChange={handleInputChange}
             onFocus={() => setOpen(true)}
             placeholder={placeholder}
-            aria-label="Search stocks and ETFs"
+            aria-label={label}
           />
         </div>
         {variant !== 'compact' && (
@@ -97,7 +106,7 @@ const HeroSearch = ({
               key={stock.symbol}
               type="button"
               className="hero-search-suggestion"
-              onClick={() => goToSymbol(stock.symbol)}
+              onClick={() => selectAsset(stock)}
             >
               <span className="hero-search-suggestion-symbol">{stock.symbol}</span>
               <span className="hero-search-suggestion-name">{stock.name}</span>

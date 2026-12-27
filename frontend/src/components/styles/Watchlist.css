@@ -1,0 +1,168 @@
+/* Search + stock chips on the analysis page (search on its own line on mobile).
+   Only the chips scroll: overflow on the whole row would clip the search
+   suggestions, and the z-index keeps those above the animated sections below. */
+.watchlist {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    position: relative;
+    z-index: 10;
+    margin-bottom: 28px;
+    animation: fadeUp 0.4s ease both; /* keyframes in Analysis2.css */
+}
+
+.watchlist .hero-search-compact {
+    max-width: none;
+}
+
+.watchlist-row {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.watchlist-stocks {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.watchlist-chips {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    min-width: 0;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.watchlist-error {
+    margin: 0;
+    font-size: 14px;
+    color: var(--down);
+}
+
+.watch-chip-wrap {
+    position: relative;
+    flex-shrink: 0;
+}
+
+.watch-chip.removable {
+    padding-right: 38px;
+}
+
+.watch-remove {
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    transform: translateY(-50%);
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ink-faint);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.watch-remove:hover {
+    background: var(--accent-soft);
+    color: var(--ink);
+}
+
+.watch-chip.active + .watch-remove {
+    color: #fff;
+}
+
+.watch-chip.active + .watch-remove:hover {
+    background: rgba(255, 255, 255, 0.18);
+}
+
+.watch-chip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: 14px;
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    padding: 9px 16px 9px 10px;
+    min-height: 44px;
+    box-sizing: border-box;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.watch-chip:hover {
+    border-color: #c9bfe2;
+    color: var(--ink);
+}
+
+.watch-chip-dot {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--ink-soft);
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.watch-chip-logo {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+}
+
+.watch-chip.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+    font-weight: 600;
+}
+
+.watch-chip.active .watch-chip-dot {
+    background: rgba(255, 255, 255, 0.18);
+    color: #fff;
+}
+
+.watch-add {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    border: 1px dashed #c9bfe2;
+    background: transparent;
+    color: var(--ink-faint);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.watch-add:hover {
+    background: var(--accent-soft);
+    color: var(--ink);
+}
+
+@media (min-width: 640px) {
+    .watchlist-row {
+        flex-direction: row;
+        align-items: center;
+    }
+
+    .watchlist .hero-search-compact {
+        max-width: 320px;
+    }
+}
