@@ -182,32 +182,36 @@ class PriceRepository(AbstractPriceRepository):
         Save or update price history for a symbol.
         Each dict in prices should have 'date' and 'close'; may include 'open', 'high', 'low', 'volume'.
         Returns the number of records created or updated.
+
+        All rows go in as one bulk upsert: concurrent requests filling the same
+        range would otherwise fail on SQLite with "database is locked".
         """
-        if not prices:
-            return 0
-        created = 0
+        rows: Dict[date, PriceHistory] = {}
         for row in prices:
             day = row.get("date")
             if not day:
                 continue
             if isinstance(day, str):
-                from datetime import datetime
                 day = datetime.strptime(day, "%Y-%m-%d").date()
-            obj, was_created = PriceHistory.objects.update_or_create(
+            rows[day] = PriceHistory(
                 symbol=symbol,
                 date=day,
-                defaults={
-                    "asset": asset,
-                    "open": row.get("open"),
-                    "high": row.get("high"),
-                    "low": row.get("low"),
-                    "close": row["close"],
-                    "volume": row.get("volume"),
-                },
+                asset=asset,
+                open=row.get("open"),
+                high=row.get("high"),
+                low=row.get("low"),
+                close=row["close"],
+                volume=row.get("volume"),
             )
-            if was_created:
-                created += 1
-        return created
+        if not rows:
+            return 0
+        PriceHistory.objects.bulk_create(
+            rows.values(),
+            update_conflicts=True,
+            unique_fields=["symbol", "date"],
+            update_fields=["asset", "open", "high", "low", "close", "volume"],
+        )
+        return len(rows)
 
     def get_by_symbol_and_date_range(
         self,

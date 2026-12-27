@@ -9,6 +9,39 @@ from django.test import TestCase
 
 from base.infrastructure.interfaces.market_data_fetcher import StockDataFetcher
 from base.infrastructure.db.price_repository import PriceRepository
+from base.models import PriceHistory
+
+
+class TestPriceRepositorySavePrices(TestCase):
+    """Tests for PriceRepository.save_prices."""
+
+    def setUp(self):
+        self.repo = PriceRepository()
+
+    def test_save_prices_writes_all_rows_in_one_query(self):
+        """Row-by-row writes made concurrent requests fail with "database is locked"."""
+        rows = [{"date": date(2025, 1, day), "close": Decimal(day)} for day in range(1, 11)]
+
+        with self.assertNumQueries(1):
+            saved = self.repo.save_prices("AAPL", rows)
+
+        self.assertEqual(saved, 10)
+        self.assertEqual(PriceHistory.objects.filter(symbol="AAPL").count(), 10)
+
+    def test_save_prices_updates_existing_days(self):
+        day = date(2025, 1, 6)
+        self.repo.save_prices("AAPL", [{"date": day, "close": Decimal("150")}])
+
+        self.repo.save_prices("AAPL", [
+            {"date": "2025-01-06", "close": Decimal("155"), "volume": 10},
+            {"date": date(2025, 1, 7), "close": Decimal("156")},
+        ])
+
+        self.assertEqual(
+            self.repo.get_close_prices("AAPL", day, date(2025, 1, 7)),
+            {day: Decimal("155"), date(2025, 1, 7): Decimal("156")},
+        )
+        self.assertEqual(PriceHistory.objects.get(symbol="AAPL", date=day).volume, 10)
 
 
 class TestPriceRepositoryGetPriceHistory(TestCase):

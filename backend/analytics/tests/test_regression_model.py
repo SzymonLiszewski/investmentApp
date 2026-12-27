@@ -1,6 +1,7 @@
 import os
 import shutil
 import tempfile
+from unittest.mock import patch
 
 import joblib
 
@@ -36,6 +37,24 @@ class RegressionModelTests(TestCase):
             self.assertIn(key, payload)
         self.assertEqual(payload["symbol"], "^GSPC")
         self.assertGreater(meta["n_samples"], 100)
+
+    def test_overlapping_trainings_do_not_share_a_temp_file(self):
+        real_dump = joblib.dump
+        nested = []
+
+        def dump_with_second_training(payload, path):
+            real_dump(payload, path)
+            if not nested:
+                nested.append(True)
+                train_and_save_regression_model(history_days=730)
+
+        with patch.object(regression_model.joblib, "dump", dump_with_second_training):
+            train_and_save_regression_model(history_days=730)
+
+        self.assertEqual(
+            os.listdir(os.path.dirname(regression_model._model_path())),
+            [regression_model.MODEL_FILENAME],
+        )
 
     def test_predict_returns_price_path_with_expected_dates(self):
         train_and_save_regression_model(history_days=730)
