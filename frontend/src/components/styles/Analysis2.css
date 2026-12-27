@@ -8,106 +8,6 @@
     text-align: left;
 }
 
-/* Watchlist row: search + ticker chips (search on its own line on mobile).
-   Only the chips scroll: overflow on the row would clip the suggestions, and
-   the z-index keeps them above the animated sections below. */
-.watchlist-row {
-    display: flex;
-    gap: 12px;
-    flex-direction: column;
-    position: relative;
-    z-index: 10;
-    margin-bottom: 28px;
-    animation: fadeUp 0.4s ease both;
-}
-
-.watchlist-row .hero-search-compact {
-    max-width: none;
-}
-
-.watchlist-chips {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    min-width: 0;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-}
-
-.watch-chip {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-shrink: 0;
-    font-family: var(--font-display);
-    font-weight: 500;
-    font-size: 14px;
-    background: var(--surface);
-    color: var(--ink);
-    border: 1px solid var(--border-strong);
-    border-radius: 999px;
-    padding: 9px 16px 9px 10px;
-    min-height: 44px;
-    box-sizing: border-box;
-    text-decoration: none;
-    cursor: pointer;
-}
-
-.watch-chip:hover {
-    border-color: #c9bfe2;
-    color: var(--ink);
-}
-
-.watch-chip-dot {
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: var(--accent-soft);
-    color: var(--ink-soft);
-    display: grid;
-    place-items: center;
-    font-size: 11px;
-    font-weight: 700;
-}
-
-.watch-chip-logo {
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    object-fit: cover;
-    flex-shrink: 0;
-}
-
-.watch-chip.active {
-    background: var(--accent);
-    color: #fff;
-    border-color: var(--accent);
-    font-weight: 600;
-}
-
-.watch-chip.active .watch-chip-dot {
-    background: rgba(255, 255, 255, 0.18);
-    color: #fff;
-}
-
-.watch-add {
-    width: 44px;
-    height: 44px;
-    flex-shrink: 0;
-    border-radius: 50%;
-    border: 1px dashed #c9bfe2;
-    background: transparent;
-    color: var(--ink-faint);
-    font-size: 18px;
-    line-height: 1;
-    cursor: pointer;
-}
-
-.watch-add:hover {
-    background: var(--accent-soft);
-    color: var(--ink);
-}
-
 /* Stock header */
 .stock-head {
     display: flex;
@@ -210,15 +110,6 @@
     .stock-page {
         padding-left: 24px;
         padding-right: 24px;
-    }
-
-    .watchlist-row {
-        flex-direction: row;
-        align-items: center;
-    }
-
-    .watchlist-row .hero-search-compact {
-        max-width: 320px;
     }
 
     .stock-head {

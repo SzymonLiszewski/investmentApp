@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Transactions
+from .models import Transactions, WatchlistItem
 from base.models import Asset
 from decimal import Decimal
 
@@ -122,3 +122,16 @@ class BondCalculationSerializer(serializers.Serializer):
                 'maturity_date is required when asset_id is not provided'
             )
         return data
+
+
+class WatchlistItemSerializer(serializers.ModelSerializer):
+    asset_id = serializers.PrimaryKeyRelatedField(
+        source='asset',
+        queryset=Asset.objects.filter(asset_type=Asset.AssetType.STOCKS),
+    )
+    symbol = serializers.CharField(source='asset.symbol', read_only=True)
+    name = serializers.CharField(source='asset.name', read_only=True)
+
+    class Meta:
+        model = WatchlistItem
+        fields = ["asset_id", "symbol", "name"]

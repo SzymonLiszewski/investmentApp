@@ -104,3 +104,22 @@ class PortfolioSnapshot(models.Model):
             f"Snapshot {self.user.username} {self.date} "
             f"{self.total_value} {self.currency}"
         )
+
+
+class WatchlistItem(models.Model):
+    """A stock or ETF the user follows on the analysis page."""
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='watchlist')
+    asset = models.ForeignKey(Asset, on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at', 'id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['owner', 'asset'],
+                name='uniq_watchlistitem_owner_asset',
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.owner.username}: {self.asset}"
