@@ -43,15 +43,9 @@
     margin: 0;
 }
 
-/* The shared .search-box has an `.expanded` rule (in SearchBox.css) that
-   applies `width:40vw` + `transform: translate(-10vw,-25vh)` — tuned for the
-   HomePage and which shoots the box off-screen here. Neutralize it within
-   the news header so the box just fills its wrapper and stays put. */
-.searchNews .search-box,
-.searchNews .search-box.expanded {
-    position: relative;
-    width: 100%;
-    transform: none;
+/* The compact search caps its own width; here the wrapper decides. */
+.searchNews .hero-search-compact {
+    max-width: none;
 }
 
 /* Two-column grid: news feed (wide) + sentiment sidebar (narrow).

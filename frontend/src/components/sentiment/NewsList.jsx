@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 import { useParams } from "react-router-dom";
 import './NewsBox.css'
 import IndicatorsGaugeChart from "../portfolio/IndicatorsGaugeChart";
-import SearchBox from "../SearchBox";
+import HeroSearch from "../home/HeroSearch";
 
 function NewsList(){
     const [sentimentValue, setSentimentValue] = useState(0)
@@ -49,7 +49,11 @@ function NewsList(){
             <header className="newsHeader">
                 <h1 className="newsHeading">Market News</h1>
                 <div className='searchNews'>
-                    <SearchBox navigation={'news'}/>
+                    <HeroSearch
+                        variant="compact"
+                        placeholder="Find your stock…"
+                        basePath="/news"
+                    />
                 </div>
             </header>
             <div className="newsList">

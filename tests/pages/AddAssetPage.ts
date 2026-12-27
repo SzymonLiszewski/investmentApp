@@ -21,9 +21,6 @@ export class AddAssetPage {
   readonly heading: Locator;
   readonly submitButton: Locator;
 
-  readonly assetTypeSelect: Locator;
-  readonly transactionTypeSelect: Locator;
-
   readonly searchInput: Locator;
   readonly suggestions: Locator;
   readonly symbolInput: Locator;
@@ -34,7 +31,6 @@ export class AddAssetPage {
   readonly dateInput: Locator;
 
   // Bonds
-  readonly bondModeSelect: Locator;
   readonly bondTypeSelect: Locator;
   readonly bondSeriesInput: Locator;
   readonly maturityDateInput: Locator;
@@ -50,9 +46,6 @@ export class AddAssetPage {
     this.heading = page.getByRole('heading', { name: 'Add Assets' });
     this.submitButton = page.getByRole('button', { name: /^(Add Assets|Adding)/ });
 
-    this.assetTypeSelect = this.select(/^Asset Type/);
-    this.transactionTypeSelect = this.select(/^Transaction Type/);
-
     this.searchInput = page.getByLabel(/^Search by Symbol or Name/);
     this.suggestions = page.getByRole('option');
     this.symbolInput = page.getByLabel(/^Symbol/);
@@ -62,11 +55,10 @@ export class AddAssetPage {
     this.priceInput = page.getByLabel(/^Price/);
     this.dateInput = page.getByLabel(/^Date/);
 
-    this.bondModeSelect = this.select(/^Bond Entry Mode/);
-    this.bondTypeSelect = this.select(/^Bond Type/);
+    this.bondTypeSelect = page.getByLabel(/^Bond Type/);
     this.bondSeriesInput = page.getByLabel(/^Bond Series/);
     this.maturityDateInput = page.getByLabel(/^Maturity Date/);
-    this.interestRateTypeSelect = this.select(/^Interest Rate Type/);
+    this.interestRateTypeSelect = page.getByLabel(/^Interest Rate Type/);
     this.interestRateInput = page.getByLabel(/^Interest Rate \(%\)/);
     this.wiborMarginInput = page.getByLabel(/^WIBOR Margin/);
     this.baseInterestRateInput = page.getByLabel(/^Base Interest Rate/);
@@ -74,17 +66,12 @@ export class AddAssetPage {
     this.faceValueInput = page.getByLabel(/^Face Value/);
   }
 
-  private select(label: RegExp): Locator {
-    return this.page
-      .locator('.MuiFormControl-root')
-      .filter({ has: this.page.locator('label', { hasText: label }) })
-      .getByRole('combobox');
-  }
-
-  private async choose(select: Locator, option: string | RegExp) {
-    await select.click();
-    const name = typeof option === 'string' ? { name: option, exact: true } : { name: option };
-    await this.page.getByRole('option', name).click();
+  /** Picks an option of a segmented switch (a radio group). */
+  private async choose(group: string, option: string) {
+    await this.page
+      .getByRole('group', { name: group, exact: true })
+      .getByRole('radio', { name: option, exact: true })
+      .check();
   }
 
   async goto() {
@@ -93,16 +80,16 @@ export class AddAssetPage {
   }
 
   async selectAssetType(type: AssetType) {
-    await this.choose(this.assetTypeSelect, type);
+    await this.choose('Asset Type', type);
   }
 
   async selectTransactionType(type: TransactionType) {
-    await this.choose(this.transactionTypeSelect, type);
+    await this.choose('Transaction Type', type);
   }
 
   /** Bonds only: 'Search from Database' or 'Enter Manually'. */
   async selectBondMode(mode: 'Search from Database' | 'Enter Manually') {
-    await this.choose(this.bondModeSelect, mode);
+    await this.choose('Bond Entry Mode', mode);
   }
 
   /** Types into the search box and picks the suggestion containing `optionText`. */
@@ -113,12 +100,8 @@ export class AddAssetPage {
     await expect(this.nameInput).toBeDisabled();
   }
 
-  /**
-   * Enters an asset by hand instead of picking a suggestion. The search box
-   * is a required field, so it is filled too.
-   */
+  /** Enters an asset by hand instead of picking a suggestion. */
   async enterAssetManually(symbol: string, name: string) {
-    await this.searchInput.fill(symbol);
     await this.symbolInput.fill(symbol);
     await this.nameInput.fill(name);
   }
@@ -135,7 +118,7 @@ export class AddAssetPage {
     interestRate: number | string;
   }) {
     await this.selectBondMode('Enter Manually');
-    await this.choose(this.bondTypeSelect, new RegExp(`^${bond.bondType} - `));
+    await this.bondTypeSelect.selectOption(bond.bondType);
     await this.nameInput.fill(bond.name);
     await this.maturityDateInput.fill(bond.maturityDate);
     await this.interestRateInput.fill(String(bond.interestRate));
@@ -143,7 +126,7 @@ export class AddAssetPage {
 
   /**
    * Full flow for a stock or crypto: opens the form, enters the asset by hand,
-   * submits and waits for the success alert + redirect.
+   * submits and waits for the success message + redirect.
    */
   async addManualAsset(
     type: 'Stocks' | 'Cryptocurrencies',
@@ -170,20 +153,16 @@ export class AddAssetPage {
   }
 
   /**
-   * Clicks submit and returns the text of the alert() the page raises on
-   * success ("Asset added successfully") or failure ("Error: ...").
+   * Clicks submit and returns the message the form shows on success
+   * ("Asset added successfully") or failure (the error text).
    */
-  async submitAndGetAlert(): Promise<string> {
-    const dialogPromise = this.page.waitForEvent('dialog');
+  async submitAndGetMessage(): Promise<string> {
     await this.submitButton.click();
-    const dialog = await dialogPromise;
-    const message = dialog.message();
-    await dialog.accept();
-    return message;
+    return this.page.locator('form').locator('[role=status], [role=alert]').innerText();
   }
 
   async expectSuccess() {
-    expect(await this.submitAndGetAlert()).toBe('Asset added successfully');
+    expect(await this.submitAndGetMessage()).toBe('Asset added successfully');
     await expect(this.page).toHaveURL('/');
   }
 }

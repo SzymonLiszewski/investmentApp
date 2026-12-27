@@ -1,36 +1,26 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { resolveSymbol, searchAssets } from '../../api/assets';
+import { useAssetSearch } from '../../hooks/useAssetSearch';
 import './HeroSearch.css';
 
-const MAX_SUGGESTIONS = 8;
+// Only assets with analysis and news pages: stocks and ETFs (stored as 'stocks').
+const SEARCH_OPTIONS = { assetType: 'stocks', limit: 8 };
 
 // variant="compact" renders a smaller field without the Analyze button
-// (used in the stock-page watchlist row).
+// (used on the stock and news pages). Picking a stock opens `${basePath}/SYMBOL`.
 const HeroSearch = ({
   variant = 'hero',
-  placeholder = 'Search any stock — e.g. AAPL, Tesla…',
+  placeholder = 'Search stocks and ETFs — e.g. AAPL, Tesla…',
   inputRef,
+  basePath = '/analysis2',
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
-  const [allStocks, setAllStocks] = useState([]);
-  const [suggestions, setSuggestions] = useState([]);
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
   const navigate = useNavigate();
-
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const response = await fetch('/test_stock_names.json');
-        const data = await response.json();
-        setAllStocks(data);
-      } catch (error) {
-        console.error('Error loading stock data:', error);
-      }
-    };
-    fetchData();
-  }, []);
+  const suggestions = useAssetSearch(searchTerm, SEARCH_OPTIONS);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -49,44 +39,23 @@ const HeroSearch = ({
     };
   }, []);
 
-  const filterStocks = (value) => {
-    const query = value.trim().toLowerCase();
-    if (!query) return [];
-    return allStocks
-      .filter(
-        (stock) =>
-          stock.name.toLowerCase().includes(query) ||
-          stock.Symbol.toLowerCase().startsWith(query)
-      )
-      .slice(0, MAX_SUGGESTIONS);
-  };
-
   const handleInputChange = (event) => {
-    const value = event.target.value;
-    setSearchTerm(value);
-    setSuggestions(filterStocks(value));
+    setSearchTerm(event.target.value);
     setOpen(true);
   };
 
   const goToSymbol = (symbol) => {
     setOpen(false);
-    navigate(`/analysis2/${symbol.trim().toUpperCase()}`);
+    navigate(`${basePath}/${symbol.trim().toUpperCase()}`);
   };
 
-  const handleAnalyze = (event) => {
+  const handleAnalyze = async (event) => {
     event.preventDefault();
     const query = searchTerm.trim();
     if (!query) return;
-    const exact = allStocks.find(
-      (stock) => stock.Symbol.toLowerCase() === query.toLowerCase()
-    );
-    if (exact) {
-      goToSymbol(exact.Symbol);
-    } else if (suggestions.length > 0) {
-      goToSymbol(suggestions[0].Symbol);
-    } else {
-      goToSymbol(query);
-    }
+    // The visible suggestions are debounced and may lag behind the typed text.
+    const results = await searchAssets(query, SEARCH_OPTIONS).catch(() => []);
+    goToSymbol(resolveSymbol(query, results));
   };
 
   return (
@@ -114,7 +83,7 @@ const HeroSearch = ({
             onChange={handleInputChange}
             onFocus={() => setOpen(true)}
             placeholder={placeholder}
-            aria-label="Search any stock"
+            aria-label="Search stocks and ETFs"
           />
         </div>
         {variant !== 'compact' && (
@@ -125,12 +94,12 @@ const HeroSearch = ({
         <div className="hero-search-suggestions">
           {suggestions.map((stock) => (
             <button
-              key={stock.Symbol}
+              key={stock.symbol}
               type="button"
               className="hero-search-suggestion"
-              onClick={() => goToSymbol(stock.Symbol)}
+              onClick={() => goToSymbol(stock.symbol)}
             >
-              <span className="hero-search-suggestion-symbol">{stock.Symbol}</span>
+              <span className="hero-search-suggestion-symbol">{stock.symbol}</span>
               <span className="hero-search-suggestion-name">{stock.name}</span>
             </button>
           ))}

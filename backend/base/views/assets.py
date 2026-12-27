@@ -1,10 +1,10 @@
-from django.db.models import Q
 from rest_framework.response import Response
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework import generics
 
 from ..models import Asset
+from ..selectors.assets import search_assets
 from ..serializers import AssetSerializer
 
 
@@ -39,11 +39,5 @@ def searchAssets(request):
     limit = min(int(request.query_params.get('limit', 20)), 50)
     if len(query) < 2:
         return Response({'error': 'Search query must be at least 2 characters long'}, status=400)
-    queryset = Asset.objects.filter(
-        Q(symbol__icontains=query) | Q(name__icontains=query)
-    )
-    if asset_type:
-        queryset = queryset.filter(asset_type=asset_type)
-    queryset = queryset.order_by('symbol', 'name')[:limit]
-    serializer = AssetSerializer(queryset, many=True)
-    return Response(serializer.data)
+    assets = search_assets(query, asset_type=asset_type, limit=limit)
+    return Response(AssetSerializer(assets, many=True).data)

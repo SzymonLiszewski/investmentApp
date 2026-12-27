@@ -103,16 +103,9 @@ test.describe('Portfolio - positions from transactions', () => {
   });
 
   test('stocks, crypto and bonds show the right type and feed the asset class allocation', async ({
-    page,
     addAssetPage,
     portfolioPage,
   }) => {
-    // The crypto and bond forms are taller than a 720px viewport, and
-    // .add-stocks-container is `position: fixed` (no scrolling), so the submit
-    // button is unreachable at the default size. Use a tall viewport until the
-    // form layout is fixed.
-    await page.setViewportSize({ width: 1280, height: 2000 });
-
     const bondName = 'E2E Treasury Bond';
 
     await addAssetPage.addManualAsset('Stocks', APPLE, { quantity: 10, price: 100 });

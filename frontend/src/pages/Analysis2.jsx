@@ -74,24 +74,26 @@ function Analysis2() {
                     placeholder="Find your stock…"
                     inputRef={searchInputRef}
                 />
-                {WATCHLIST.map((stock) => (
-                    <Link
-                        key={stock.symbol}
-                        to={`/analysis2/${stock.symbol}/`}
-                        className={`watch-chip${stock.symbol === symbol ? ' active' : ''}`}
+                <div className="watchlist-chips">
+                    {WATCHLIST.map((stock) => (
+                        <Link
+                            key={stock.symbol}
+                            to={`/analysis2/${stock.symbol}/`}
+                            className={`watch-chip${stock.symbol === symbol ? ' active' : ''}`}
+                        >
+                            <ChipLogo symbol={stock.symbol} logo={stock.logo} />
+                            {stock.symbol}
+                        </Link>
+                    ))}
+                    <button
+                        type="button"
+                        className="watch-add"
+                        aria-label="Find a stock to add"
+                        onClick={() => searchInputRef.current && searchInputRef.current.focus()}
                     >
-                        <ChipLogo symbol={stock.symbol} logo={stock.logo} />
-                        {stock.symbol}
-                    </Link>
-                ))}
-                <button
-                    type="button"
-                    className="watch-add"
-                    aria-label="Find a stock to add"
-                    onClick={() => searchInputRef.current && searchInputRef.current.focus()}
-                >
-                    +
-                </button>
+                        +
+                    </button>
+                </div>
             </div>
 
             <div className="stock-head">
