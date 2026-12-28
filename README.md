@@ -55,9 +55,11 @@ Also starts `redis` + `celery-worker` + `celery-beat` for background jobs - nigh
    cd investmentApp
    ```
 
-2. Install backend dependencies:
+2. Install backend dependencies with [uv](https://docs.astral.sh/uv/getting-started/installation/) (creates `backend/.venv` and downloads Python 3.12 if needed):
    ```bash
-   pip install -r backend/requirements.txt
+   cd backend
+   uv sync              # add --extra ml for sentiment and LSTM forecasts (ENABLE_ML_FUNCTIONS=true)
+   cd ..
    ```
 
 3. (Optional) Mock mode - no API keys:
@@ -73,15 +75,15 @@ Also starts `redis` + `celery-worker` + `celery-beat` for background jobs - nigh
 5. Run the backend (SQLite by default; set `POSTGRES_*` env vars for PostgreSQL):
    ```bash
    cd backend
-   python manage.py makemigrations
-   python manage.py migrate
-   python manage.py runserver
+   uv run python manage.py makemigrations
+   uv run python manage.py migrate
+   uv run python manage.py runserver
    ```
 
 6. (Optional) Background jobs - nightly retraining of the forecast models runs via Celery; skip this and forecast endpoints just fit a model on demand instead. Needs Redis running locally, then in two more terminals:
    ```bash
-   celery -A backend worker -l info
-   celery -A backend beat -l info
+   uv run celery -A backend worker -l info
+   uv run celery -A backend beat -l info
    ```
 
 7. In another terminal - frontend:

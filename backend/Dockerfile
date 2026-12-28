@@ -10,8 +10,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements-docker.txt .
-RUN pip install --no-cache-dir -r requirements-docker.txt
+# The venv lives outside /app, because docker-compose.dev.yml mounts the host's backend/ there.
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_COMPILE_BYTECODE=1 \
+    PATH="/opt/venv/bin:$PATH"
+
+# No ML stack here (use ENABLE_ML_FUNCTIONS=false); it is the "ml" extra in pyproject.toml.
+COPY pyproject.toml uv.lock ./
+RUN --mount=from=ghcr.io/astral-sh/uv:0.14.0,source=/uv,target=/bin/uv \
+    uv sync --locked --no-dev --no-cache
 
 COPY . .
 

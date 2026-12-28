@@ -201,12 +201,12 @@ Use `SimpleTestCase` (no DB needed — parsers are pure). Cover: happy-path buy/
 ## 8. Verify
 
 ```bash
-DJANGO_SETTINGS_MODULE=backend.settings_test python manage.py test portfolio --no-input
+DJANGO_SETTINGS_MODULE=backend.settings_test uv run python manage.py test portfolio --no-input
 ```
 
 On Windows/PowerShell:
 ```powershell
-$env:DJANGO_SETTINGS_MODULE = 'backend.settings_test'; python manage.py test portfolio --no-input
+$env:DJANGO_SETTINGS_MODULE = 'backend.settings_test'; uv run python manage.py test portfolio --no-input
 ```
 
 Since the frontend was touched, also run from `frontend/`:

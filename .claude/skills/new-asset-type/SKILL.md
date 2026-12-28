@@ -43,8 +43,8 @@ If the new type requires a symbol (like stocks), add the same validation block t
 
 ```bash
 # from backend/
-python manage.py makemigrations
-python manage.py migrate
+uv run python manage.py makemigrations
+uv run python manage.py migrate
 ```
 
 Inspect the generated migration to confirm only additive changes (new fields or new choices values) — never destructive.
@@ -243,7 +243,7 @@ Assert that `AssetManager().get_calculator('<internal_name>')` returns an instan
 
 ```bash
 # Backend — from backend/
-DJANGO_SETTINGS_MODULE=backend.settings_test python manage.py test --no-input
+DJANGO_SETTINGS_MODULE=backend.settings_test uv run python manage.py test --no-input
 
 # Frontend — from frontend/
 npm run test
@@ -252,7 +252,7 @@ npm run lint
 
 On Windows/PowerShell:
 ```powershell
-$env:DJANGO_SETTINGS_MODULE = 'backend.settings_test'; python manage.py test --no-input
+$env:DJANGO_SETTINGS_MODULE = 'backend.settings_test'; uv run python manage.py test --no-input
 ```
 
 All tests must pass with zero lint warnings before the feature is considered done.
