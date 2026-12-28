@@ -1,0 +1,5 @@
+# Commits skipped by git blame (GitHub reads this file automatically).
+# Locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Format backend with ruff
+f1de5ca1f99c9e89277b3582ac33e92970abddf2

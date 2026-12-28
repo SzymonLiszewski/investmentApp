@@ -53,6 +53,7 @@ package = false
 
 [dependency-groups]
 dev = [
+    "pylint==4.2.1",
     "ruff==0.17.8",
 ]
 
@@ -91,3 +92,17 @@ max-statements = 50
 "__init__.py" = ["F401"]  # re-exports
 "backend/settings_*.py" = ["E402", "F403"]  # env defaults are set before the star import
 "updateStockDb.py" = ["E402"]  # imports after django.setup()
+
+# Used only to find repeated code, which ruff cannot do: uv run pylint .
+[tool.pylint.main]
+recursive = true
+ignore = ["migrations", "tests", ".venv", "venv"]
+
+[tool.pylint."messages control"]
+disable = ["all"]
+enable = ["duplicate-code"]
+
+[tool.pylint.similarities]
+min-similarity-lines = 10
+ignore-imports = true
+ignore-signatures = true
