@@ -22,4 +22,4 @@ def search_assets(query: str, asset_type: str | None = None, limit: int = 20):
         default=Value(3),
         output_field=IntegerField(),
     )
-    return assets.annotate(relevance=relevance).order_by('relevance', 'symbol', 'name')[:limit]
+    return assets.annotate(relevance=relevance).order_by("relevance", "symbol", "name")[:limit]

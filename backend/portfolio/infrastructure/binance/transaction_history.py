@@ -27,6 +27,7 @@ emitted with ``price=None`` so the import service resolves a market price for
 the trade date. Everything else in the ledger (interest, rewards, fees, dust
 sweeps, margin loans, deposits, withdrawals, transfers) is skipped.
 """
+
 from __future__ import annotations
 
 import logging
@@ -96,8 +97,29 @@ _STABLECOIN_CURRENCY = {
     "DAI": "USD",
 }
 _FIAT_CURRENCIES = frozenset(
-    {"USD", "EUR", "GBP", "PLN", "CHF", "CZK", "RON", "HUF", "SEK", "NOK", "DKK",
-     "AUD", "CAD", "JPY", "TRY", "UAH", "BRL", "ZAR", "NGN", "ARS", "MXN"}
+    {
+        "USD",
+        "EUR",
+        "GBP",
+        "PLN",
+        "CHF",
+        "CZK",
+        "RON",
+        "HUF",
+        "SEK",
+        "NOK",
+        "DKK",
+        "AUD",
+        "CAD",
+        "JPY",
+        "TRY",
+        "UAH",
+        "BRL",
+        "ZAR",
+        "NGN",
+        "ARS",
+        "MXN",
+    }
 )
 
 # Max clock distance between the fiat leg and the crypto leg of one fiat trade.
@@ -324,6 +346,7 @@ def _make_row(  # noqa: PLR0913
 # Fiat buys/sells (Buy Crypto With Fiat / Card): pair legs by sign and time.
 # ---------------------------------------------------------------------------
 
+
 def _match_fiat_leg(
     crypto_leg: _Leg,
     fiat_legs: list[_Leg],
@@ -334,10 +357,7 @@ def _match_fiat_leg(
     for idx, fiat in enumerate(fiat_legs):
         if idx in used:
             continue
-        if (
-            fiat.account != crypto_leg.account
-            or fiat.operation_key != crypto_leg.operation_key
-        ):
+        if fiat.account != crypto_leg.account or fiat.operation_key != crypto_leg.operation_key:
             continue
         delta = abs((fiat.moment - crypto_leg.moment).total_seconds())
         if delta > _PAIR_TOLERANCE_SECONDS:
@@ -407,6 +427,7 @@ def _rows_from_fiat_trades(legs: list[_Leg]) -> list[NormalizedTransactionImport
 # exact timestamp; aggregate multi-fill legs into one row per base coin.
 # ---------------------------------------------------------------------------
 
+
 def _rows_from_spot_trades(legs: list[_Leg]) -> list[NormalizedTransactionImportRow]:  # noqa: C901
     groups = defaultdict(lambda: {"base": [], "quote": []})
     for leg in legs:
@@ -459,9 +480,7 @@ def _rows_from_spot_trades(legs: list[_Leg]) -> list[NormalizedTransactionImport
                     price = total_quote / quantity
             first = min(coin_legs, key=lambda leg: leg.excel_row)
             id_suffix = (
-                first.raw_change
-                if len(coin_legs) == 1
-                else f"{quantity:.8f}x{len(coin_legs)}"
+                first.raw_change if len(coin_legs) == 1 else f"{quantity:.8f}x{len(coin_legs)}"
             )
             out.append(
                 _make_row(
@@ -515,6 +534,7 @@ def _rows_from_spot_trades(legs: list[_Leg]) -> list[NormalizedTransactionImport
 # Binance Convert: one negative and one positive leg at the same timestamp —
 # a SELL of the outgoing coin and/or a BUY of the incoming coin.
 # ---------------------------------------------------------------------------
+
 
 def _rows_from_converts(legs: list[_Leg]) -> list[NormalizedTransactionImportRow]:
     groups = defaultdict(list)

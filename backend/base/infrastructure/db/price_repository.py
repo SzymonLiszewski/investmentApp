@@ -1,6 +1,7 @@
 """
 Repository for persisting and querying PriceHistory records.
 """
+
 import logging
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -160,10 +161,12 @@ class PriceRepository(AbstractPriceRepository):
                     continue
                 if close is None or (isinstance(close, float) and pd.isna(close)):
                     continue
-                prices_to_save.append({
-                    "date": day,
-                    "close": Decimal(str(close)),
-                })
+                prices_to_save.append(
+                    {
+                        "date": day,
+                        "close": Decimal(str(close)),
+                    }
+                )
 
             if prices_to_save:
                 total_created += self.save_prices(symbol, prices_to_save, asset=asset)
@@ -235,9 +238,7 @@ class PriceRepository(AbstractPriceRepository):
         )
         return latest
 
-    def get_last_close_before(
-        self, symbol: str, day: date
-    ) -> tuple[date, Decimal] | None:
+    def get_last_close_before(self, symbol: str, day: date) -> tuple[date, Decimal] | None:
         """Return (date, close) of the newest record older than *day*, or None."""
         return (
             PriceHistory.objects.filter(symbol=symbol, date__lt=day)

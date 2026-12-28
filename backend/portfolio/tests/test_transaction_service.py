@@ -1,6 +1,7 @@
 """
 Unit tests for transaction_service (get_or_create_asset, resolve_price_for_date, update_user_asset).
 """
+
 from datetime import date, timedelta
 from decimal import Decimal
 from unittest.mock import Mock, patch
@@ -29,8 +30,11 @@ class ResolvePriceForDateTests(TestCase):
     def test_returns_none_for_bonds(self):
         """Bonds are not priced by this resolver."""
         result = resolve_price_for_date(
-            "PL123", "bonds", date(2026, 1, 15),
-            stock_fetcher=Mock(), crypto_fetcher=Mock(),
+            "PL123",
+            "bonds",
+            date(2026, 1, 15),
+            stock_fetcher=Mock(),
+            crypto_fetcher=Mock(),
         )
         self.assertIsNone(result)
 
@@ -39,8 +43,11 @@ class ResolvePriceForDateTests(TestCase):
         mock_stock = Mock()
         mock_stock.get_historical_prices.return_value = {}
         result = resolve_price_for_date(
-            "", "stocks", date(2026, 1, 15),
-            stock_fetcher=mock_stock, crypto_fetcher=Mock(),
+            "",
+            "stocks",
+            date(2026, 1, 15),
+            stock_fetcher=mock_stock,
+            crypto_fetcher=Mock(),
         )
         self.assertIsNone(result)
         mock_stock.get_historical_prices.assert_not_called()
@@ -55,8 +62,11 @@ class ResolvePriceForDateTests(TestCase):
         mock_stock.get_historical_prices.return_value = {"AAPL": series}
 
         result = resolve_price_for_date(
-            "AAPL", "stocks", target,
-            stock_fetcher=mock_stock, crypto_fetcher=Mock(),
+            "AAPL",
+            "stocks",
+            target,
+            stock_fetcher=mock_stock,
+            crypto_fetcher=Mock(),
         )
 
         self.assertEqual(result, 150.5)
@@ -70,8 +80,11 @@ class ResolvePriceForDateTests(TestCase):
         mock_stock.get_historical_prices.return_value = {"CDR.WA": series}
 
         result = resolve_price_for_date(
-            "CDR.WA", "stocks", target,
-            stock_fetcher=mock_stock, crypto_fetcher=Mock(),
+            "CDR.WA",
+            "stocks",
+            target,
+            stock_fetcher=mock_stock,
+            crypto_fetcher=Mock(),
         )
 
         self.assertEqual(result, 148.0)
@@ -82,8 +95,11 @@ class ResolvePriceForDateTests(TestCase):
         mock_stock.get_historical_prices.return_value = {}
 
         result = resolve_price_for_date(
-            "UNKNOWN", "stocks", date(2026, 1, 15),
-            stock_fetcher=mock_stock, crypto_fetcher=Mock(),
+            "UNKNOWN",
+            "stocks",
+            date(2026, 1, 15),
+            stock_fetcher=mock_stock,
+            crypto_fetcher=Mock(),
         )
 
         self.assertIsNone(result)
@@ -98,8 +114,11 @@ class ResolvePriceForDateTests(TestCase):
         mock_crypto.get_historical_prices.return_value = {"BTC-USD": series}
 
         result = resolve_price_for_date(
-            "BTC-USD", "cryptocurrencies", target,
-            stock_fetcher=Mock(), crypto_fetcher=mock_crypto,
+            "BTC-USD",
+            "cryptocurrencies",
+            target,
+            stock_fetcher=Mock(),
+            crypto_fetcher=mock_crypto,
         )
 
         self.assertEqual(result, 50000.0)
@@ -111,8 +130,11 @@ class ResolvePriceForDateTests(TestCase):
         mock_crypto.get_historical_prices.return_value = {}
 
         result = resolve_price_for_date(
-            "ETH-USD", "cryptocurrencies", date(2026, 1, 15),
-            stock_fetcher=Mock(), crypto_fetcher=mock_crypto,
+            "ETH-USD",
+            "cryptocurrencies",
+            date(2026, 1, 15),
+            stock_fetcher=Mock(),
+            crypto_fetcher=mock_crypto,
         )
 
         self.assertIsNone(result)
@@ -126,8 +148,11 @@ class ResolvePriceForDateTests(TestCase):
         mock_stock.get_historical_prices.return_value = {"AAPL": series}
 
         result = resolve_price_for_date(
-            "AAPL", "stocks", target,
-            stock_fetcher=mock_stock, crypto_fetcher=Mock(),
+            "AAPL",
+            "stocks",
+            target,
+            stock_fetcher=mock_stock,
+            crypto_fetcher=Mock(),
         )
 
         self.assertEqual(result, 152.0)
@@ -160,10 +185,13 @@ class RecordTransactionTests(TestCase):
         self.assertEqual(UserAsset.objects.get().quantity, Decimal("2"))
 
     def test_rolls_back_transaction_when_position_update_fails(self):
-        with patch(
-            "portfolio.services.transaction_service.update_user_asset",
-            side_effect=RuntimeError("boom"),
-        ), self.assertRaises(RuntimeError):
+        with (
+            patch(
+                "portfolio.services.transaction_service.update_user_asset",
+                side_effect=RuntimeError("boom"),
+            ),
+            self.assertRaises(RuntimeError),
+        ):
             self._record()
 
         self.assertEqual(Transactions.objects.count(), 0)

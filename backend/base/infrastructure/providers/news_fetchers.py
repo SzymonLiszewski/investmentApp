@@ -8,7 +8,7 @@ from newsdataapi import NewsDataApiClient
 
 from base.infrastructure.interfaces.news_fetcher import NewsFetcher
 
-_NEWSDATA_API_KEY = config('NEWSDATA_API_KEY', default="").strip()
+_NEWSDATA_API_KEY = config("NEWSDATA_API_KEY", default="").strip()
 
 
 class YahooNewsFetcher(NewsFetcher):
@@ -19,11 +19,15 @@ class YahooNewsFetcher(NewsFetcher):
         feed = feedparser.parse(rss_url)
         news = []
         for entry in feed.entries[:count]:
-            news.append({
-                'title': entry.title,
-                'link': entry.link,
-                'summary': entry.summary if hasattr(entry, 'summary') else "No summary available.",
-            })
+            news.append(
+                {
+                    "title": entry.title,
+                    "link": entry.link,
+                    "summary": entry.summary
+                    if hasattr(entry, "summary")
+                    else "No summary available.",
+                }
+            )
         return news
 
 
@@ -38,4 +42,4 @@ class NewsDataNewsFetcher(NewsFetcher):
             return []
         api = NewsDataApiClient(apikey=self._api_key)
         response = api.news_api(q=query, language="en")
-        return response.get('results', [])[:count]
+        return response.get("results", [])[:count]

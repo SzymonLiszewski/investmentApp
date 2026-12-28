@@ -2,6 +2,7 @@
 Selectors for portfolio snapshots.
 Pure read-only access from the database - no business logic.
 """
+
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -12,7 +13,7 @@ if TYPE_CHECKING:
 
 
 def get_portfolio_snapshots(
-    user: 'User',
+    user: "User",
     currency: str,
     start_date: date,
     end_date: date,
@@ -26,4 +27,4 @@ def get_portfolio_snapshots(
         currency=currency,
         date__gte=start_date,
         date__lte=end_date,
-    ).order_by('date')
+    ).order_by("date")

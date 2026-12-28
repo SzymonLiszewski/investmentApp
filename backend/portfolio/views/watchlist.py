@@ -17,7 +17,7 @@ class WatchlistView(APIView):
     def post(self, request):
         serializer = WatchlistItemSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        item, created = add_to_watchlist(request.user, serializer.validated_data['asset'])
+        item, created = add_to_watchlist(request.user, serializer.validated_data["asset"])
         return Response(
             WatchlistItemSerializer(item).data,
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,

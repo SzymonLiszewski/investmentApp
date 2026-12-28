@@ -6,7 +6,7 @@ from base.services import get_default_economic_calendar_fetcher
 from base.services.economic_calendar_service import get_earnings, get_ipo
 
 
-@api_view(['GET'])
+@api_view(["GET"])
 @permission_classes([AllowAny])
 def CalendarEarningsView(request):
     fetcher = get_default_economic_calendar_fetcher()
@@ -14,7 +14,7 @@ def CalendarEarningsView(request):
     return Response(data)
 
 
-@api_view(['GET'])
+@api_view(["GET"])
 @permission_classes([AllowAny])
 def CalendarIPOView(request):
     fetcher = get_default_economic_calendar_fetcher()

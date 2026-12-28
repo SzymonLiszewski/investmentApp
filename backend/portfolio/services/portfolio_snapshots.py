@@ -5,6 +5,7 @@ Snapshots are calculated by reconstructing positions from transactions,
 fetching historical prices via ``PriceRepository`` (which uses data fetchers
 internally and persists to DB), and valuing the positions via ``AssetManager.value_positions``.
 """
+
 import logging
 from datetime import date, timedelta
 from decimal import Decimal
@@ -46,7 +47,9 @@ class PortfolioSnapshotService:
         self.stock_data_fetcher = stock_data_fetcher or get_default_stock_fetcher()
         self.crypto_data_fetcher = crypto_data_fetcher or get_default_crypto_fetcher()
         self.asset_manager = asset_manager or AssetManager(default_currency=currency)
-        self.price_repository = price_repository if price_repository is not None else PriceRepository()
+        self.price_repository = (
+            price_repository if price_repository is not None else PriceRepository()
+        )
 
     # ------------------------------------------------------------------
     # Public API
@@ -113,11 +116,13 @@ class PortfolioSnapshotService:
     @staticmethod
     def _symbols_of_type(transactions: list, asset_type: str) -> list[str]:
         """Distinct symbols of one asset type, in order of first appearance."""
-        return list(dict.fromkeys(
-            tx.product.symbol
-            for tx in transactions
-            if tx.product.symbol and tx.product.asset_type == asset_type
-        ))
+        return list(
+            dict.fromkeys(
+                tx.product.symbol
+                for tx in transactions
+                if tx.product.symbol and tx.product.asset_type == asset_type
+            )
+        )
 
     def _cash_flow(self, tx: Transactions, currency: str) -> Decimal:
         """Money a transaction put in (BUY) or took out (SELL), in *currency*."""
@@ -139,6 +144,7 @@ class PortfolioSnapshotService:
         currency: str,
     ) -> Decimal:
         """Value of the positions held on *day*, at that day's prices."""
+
         def get_price(symbol):
             return self._get_price_at_date(prices.get(symbol), day)
 
@@ -169,13 +175,19 @@ class PortfolioSnapshotService:
 
         for symbol in stock_symbols:
             prices = repo.get_price_history(
-                symbol, start_date, end_date, self.stock_data_fetcher,
+                symbol,
+                start_date,
+                end_date,
+                self.stock_data_fetcher,
             )
             result[symbol] = _price_dict_to_series(prices)
 
         for symbol in crypto_symbols:
             prices = repo.get_price_history(
-                symbol, start_date, end_date, self.crypto_data_fetcher,
+                symbol,
+                start_date,
+                end_date,
+                self.crypto_data_fetcher,
             )
             result[symbol] = _price_dict_to_series(prices)
 
@@ -210,7 +222,7 @@ class PortfolioSnapshotService:
                 break
             pid = tx.product_id
             if pid not in positions:
-                positions[pid] = [tx.product, Decimal('0'), None]
+                positions[pid] = [tx.product, Decimal("0"), None]
 
             if tx.transactionType == "B":
                 positions[pid][1] += tx.quantity

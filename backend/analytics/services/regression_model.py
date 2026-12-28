@@ -74,7 +74,9 @@ def train_and_save_regression_model(history_days: int = 1825) -> dict:
             os.remove(tmp_path)
     logger.info(
         "Regression model trained on %s (%d samples) and saved to %s",
-        INDEX_SYMBOL, len(y), path,
+        INDEX_SYMBOL,
+        len(y),
+        path,
     )
     return {
         "path": path,

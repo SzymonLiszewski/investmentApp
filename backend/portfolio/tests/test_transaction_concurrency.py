@@ -2,6 +2,7 @@
 Concurrent writes to one position. Needs a database with row locks (PostgreSQL);
 skipped on the SQLite test settings, which ignore select_for_update().
 """
+
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from decimal import Decimal
@@ -54,8 +55,11 @@ class ConcurrentBuyTests(TransactionTestCase):
 
     def test_buys_on_existing_position_are_not_lost(self):
         UserAsset.objects.create(
-            owner=self.user, ownedAsset=self.asset, quantity=Decimal("1"),
-            average_purchase_price=Decimal("10"), currency="PLN",
+            owner=self.user,
+            ownedAsset=self.asset,
+            quantity=Decimal("1"),
+            average_purchase_price=Decimal("10"),
+            currency="PLN",
         )
 
         self._buy_in_parallel()

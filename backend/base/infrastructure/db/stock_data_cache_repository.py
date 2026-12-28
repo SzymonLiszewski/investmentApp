@@ -1,6 +1,7 @@
 """
 Repository for persisting and querying StockDataCache records.
 """
+
 from datetime import datetime
 from typing import Any
 

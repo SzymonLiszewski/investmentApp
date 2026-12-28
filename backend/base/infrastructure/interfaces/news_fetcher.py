@@ -1,6 +1,7 @@
 """
 Abstract base class for fetching news.
 """
+
 from abc import ABC, abstractmethod
 
 

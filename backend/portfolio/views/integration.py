@@ -3,13 +3,13 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 
 
-@api_view(['POST'])
+@api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def updateTransactions(request):
-    return JsonResponse({'status': 'OK'})
+    return JsonResponse({"status": "OK"})
 
 
-@api_view(['POST'])
+@api_view(["POST"])
 @permission_classes([AllowAny])
 def xtbLogin(request):
-    return JsonResponse({'status': False, 'deprecated': True})
+    return JsonResponse({"status": False, "deprecated": True})

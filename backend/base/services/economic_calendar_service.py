@@ -1,6 +1,7 @@
 """
 Service for serving economic calendar (earnings, IPO) from DB or from the fetcher when cache is stale/empty.
 """
+
 import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -22,14 +23,16 @@ def _events_to_rows(events) -> list[list]:
         report_str = e.report_date.strftime("%Y-%m-%d") if e.report_date else ""
         fiscal_str = e.fiscal_date_ending.strftime("%Y-%m-%d") if e.fiscal_date_ending else ""
         estimate_str = str(e.estimate) if e.estimate is not None else ""
-        rows.append([
-            e.symbol or "",
-            e.name or "",
-            report_str,
-            fiscal_str,
-            estimate_str,
-            e.currency or "",
-        ])
+        rows.append(
+            [
+                e.symbol or "",
+                e.name or "",
+                report_str,
+                fiscal_str,
+                estimate_str,
+                e.currency or "",
+            ]
+        )
     return rows
 
 

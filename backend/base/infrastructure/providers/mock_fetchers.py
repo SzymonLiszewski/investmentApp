@@ -3,6 +3,7 @@ Mock implementations of data fetchers for local development and tests.
 No external API calls; returns deterministic data based on symbol and date.
 Enable via USE_MOCK_DATA_FETCHER=true in environment (see backend.settings).
 """
+
 import random
 from collections.abc import Callable
 from datetime import date, timedelta
@@ -259,14 +260,16 @@ class MockNewsFetcher(NewsFetcher):
         news: list[dict] = []
         for i in range(max(0, count)):
             headline = headlines[i % len(headlines)].format(q=query.upper())
-            news.append({
-                "title": headline,
-                "link": f"https://example.com/news/{query.upper()}/{i}",
-                "summary": (
-                    f"{query.upper()} — {headline}. This is sample demo content "
-                    f"generated offline for development; no live data is used."
-                ),
-            })
+            news.append(
+                {
+                    "title": headline,
+                    "link": f"https://example.com/news/{query.upper()}/{i}",
+                    "summary": (
+                        f"{query.upper()} — {headline}. This is sample demo content "
+                        f"generated offline for development; no live data is used."
+                    ),
+                }
+            )
         return news
 
 
@@ -299,14 +302,16 @@ class MockEconomicCalendarFetcher(EconomicCalendarFetcher):
             report = today + timedelta(days=(i * 3) - 14)  # spread -14..+13 days
             fiscal = report - timedelta(days=30)
             estimate = round(rng.uniform(0.2, 4.5), 2)
-            rows.append([
-                symbol,
-                name,
-                report.strftime("%Y-%m-%d"),
-                fiscal.strftime("%Y-%m-%d"),
-                str(estimate),
-                "USD",
-            ])
+            rows.append(
+                [
+                    symbol,
+                    name,
+                    report.strftime("%Y-%m-%d"),
+                    fiscal.strftime("%Y-%m-%d"),
+                    str(estimate),
+                    "USD",
+                ]
+            )
         return rows
 
     def get_ipo(self) -> list:
@@ -318,13 +323,15 @@ class MockEconomicCalendarFetcher(EconomicCalendarFetcher):
             ipo_date = today + timedelta(days=(i * 4) - 10)  # spread -10..+26 days
             low = round(rng.uniform(8.0, 30.0), 2)
             high = round(low + rng.uniform(2.0, 10.0), 2)
-            rows.append([
-                f"{symbol}-IPO",
-                name,
-                ipo_date.strftime("%Y-%m-%d"),
-                str(low),
-                str(high),
-                "USD",
-                "NASDAQ",
-            ])
+            rows.append(
+                [
+                    f"{symbol}-IPO",
+                    name,
+                    ipo_date.strftime("%Y-%m-%d"),
+                    str(low),
+                    str(high),
+                    "USD",
+                    "NASDAQ",
+                ]
+            )
         return rows

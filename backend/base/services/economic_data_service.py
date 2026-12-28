@@ -8,8 +8,8 @@ def save_economic_data(date, wibor_3m, wibor_6m, inflation_cpi):
     return EconomicData.objects.update_or_create(
         date=date,
         defaults={
-            'wibor_3m': Decimal(str(wibor_3m)),
-            'wibor_6m': Decimal(str(wibor_6m)),
-            'inflation_cpi': Decimal(str(inflation_cpi)),
-        }
+            "wibor_3m": Decimal(str(wibor_3m)),
+            "wibor_6m": Decimal(str(wibor_6m)),
+            "inflation_cpi": Decimal(str(inflation_cpi)),
+        },
     )

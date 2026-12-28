@@ -3,6 +3,7 @@ Parse XTB multi-sheet XLSX exports: ``Cash Operations`` worksheet to normalized 
 
 The worksheet has leading metadata rows; the parser locates the column header row automatically.
 """
+
 from __future__ import annotations
 
 import logging
@@ -89,19 +90,14 @@ def _select_cash_operations_sheet(wb, sheet_name: str | None):
 
 
 def _row_string_values(row) -> list[str]:
-    return [
-        "" if c.value is None else str(c.value).strip()
-        for c in row
-    ]
+    return ["" if c.value is None else str(c.value).strip() for c in row]
 
 
 def _find_header_row(ws: Worksheet) -> tuple[int | None, dict | None]:
     max_scan = 80
     for idx, row in enumerate(ws.iter_rows(min_row=1, max_row=max_scan), start=1):
         lowered_set = frozenset(
-            str(v).strip().casefold()
-            for v in _row_string_values(row)
-            if str(v).strip()
+            str(v).strip().casefold() for v in _row_string_values(row) if str(v).strip()
         )
         if not lowered_set:
             continue

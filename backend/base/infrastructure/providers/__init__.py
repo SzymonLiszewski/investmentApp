@@ -8,13 +8,13 @@ from .yfinance_fetchers import (
 )
 
 __all__ = [
-    'YfinanceStockDataFetcher',
-    'YfinanceCryptoDataFetcher',
-    'YfinanceFXDataFetcher',
-    'YahooNewsFetcher',
-    'NewsDataNewsFetcher',
-    'NoOpEconomicCalendarFetcher',
-    'AlphaVantageEconomicCalendarFetcher',
-    'MockNewsFetcher',
-    'MockEconomicCalendarFetcher',
+    "YfinanceStockDataFetcher",
+    "YfinanceCryptoDataFetcher",
+    "YfinanceFXDataFetcher",
+    "YahooNewsFetcher",
+    "NewsDataNewsFetcher",
+    "NoOpEconomicCalendarFetcher",
+    "AlphaVantageEconomicCalendarFetcher",
+    "MockNewsFetcher",
+    "MockEconomicCalendarFetcher",
 ]

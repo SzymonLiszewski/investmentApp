@@ -5,11 +5,11 @@ from .news_fetcher import NewsFetcher
 from .price_repository import AbstractPriceRepository
 
 __all__ = [
-    'StockDataFetcher',
-    'CryptoDataFetcher',
-    'FXDataFetcher',
-    'EconomicCalendarFetcher',
-    'NewsFetcher',
-    'AbstractPriceRepository',
-    'AbstractAssetRepository',
+    "StockDataFetcher",
+    "CryptoDataFetcher",
+    "FXDataFetcher",
+    "EconomicCalendarFetcher",
+    "NewsFetcher",
+    "AbstractPriceRepository",
+    "AbstractAssetRepository",
 ]

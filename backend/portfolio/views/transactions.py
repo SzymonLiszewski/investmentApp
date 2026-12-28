@@ -15,6 +15,4 @@ class CreateTransaction(generics.ListCreateAPIView):
         return Transactions.objects.filter(owner=user)
 
     def perform_create(self, serializer):
-        serializer.instance = create_transaction(
-            self.request.user, serializer.validated_data
-        )
+        serializer.instance = create_transaction(self.request.user, serializer.validated_data)

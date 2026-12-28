@@ -1,6 +1,7 @@
 """
 Abstract base class for fetching economic calendar data.
 """
+
 from abc import ABC, abstractmethod
 
 

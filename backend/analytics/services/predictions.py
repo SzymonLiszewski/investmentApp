@@ -38,22 +38,20 @@ def _get_historical_close_series(symbol: str, start_date: str, end_date: str) ->
 
 
 def load_lstm_model(ticker, start_date, end_date, predicted_days=30):
-    if not getattr(settings, 'ENABLE_ML_FUNCTIONS', False):
-        raise ValueError(
-            'LSTM predictions are disabled. Set ENABLE_ML_FUNCTIONS=true to enable.'
-        )
+    if not getattr(settings, "ENABLE_ML_FUNCTIONS", False):
+        raise ValueError("LSTM predictions are disabled. Set ENABLE_ML_FUNCTIONS=true to enable.")
     from tensorflow import keras
 
     close_prices = _get_historical_close_series(ticker, start_date, end_date)
 
     # __file__ is analytics/services/predictions.py -> parent = analytics
     _analytics_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    scaler_path = os.path.join(_analytics_dir, 'saved_models', 'GSPC', 'scaler.pkl')
-    with open(scaler_path, 'rb') as scaler_file:
+    scaler_path = os.path.join(_analytics_dir, "saved_models", "GSPC", "scaler.pkl")
+    with open(scaler_path, "rb") as scaler_file:
         scaler = pickle.load(scaler_file)
 
     scaled_data = scaler.transform(close_prices.values.reshape(-1, 1))
-    model_path = os.path.join(_analytics_dir, 'saved_models', 'GSPC', 'my_model.h5')
+    model_path = os.path.join(_analytics_dir, "saved_models", "GSPC", "my_model.h5")
     model = keras.models.load_model(model_path)
 
     # Przewidywanie na przyszłość
@@ -71,8 +69,10 @@ def load_lstm_model(ticker, start_date, end_date, predicted_days=30):
     predictions = scaler.inverse_transform(np.array(predictions).reshape(-1, 1))
 
     # Tworzenie DataFrame dla przewidywanych danych
-    future_dates = pd.date_range(start=close_prices.index[-1] + pd.Timedelta(days=1), periods=future_days)
-    predicted_df = pd.DataFrame(predictions, columns=['Predicted_Close'], index=future_dates)
+    future_dates = pd.date_range(
+        start=close_prices.index[-1] + pd.Timedelta(days=1), periods=future_days
+    )
+    predicted_df = pd.DataFrame(predictions, columns=["Predicted_Close"], index=future_dates)
     return predicted_df
 
 

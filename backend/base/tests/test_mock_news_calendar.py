@@ -75,6 +75,4 @@ class TestFactoryWiring(TestCase):
 
     @override_settings(USE_MOCK_DATA_FETCHER=True)
     def test_calendar_factory_returns_mock(self):
-        self.assertIsInstance(
-            get_default_economic_calendar_fetcher(), MockEconomicCalendarFetcher
-        )
+        self.assertIsInstance(get_default_economic_calendar_fetcher(), MockEconomicCalendarFetcher)

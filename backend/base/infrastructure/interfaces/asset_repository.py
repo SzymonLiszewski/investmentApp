@@ -1,6 +1,7 @@
 """
 Abstract base class for asset lookup and basic info resolution.
 """
+
 from abc import ABC, abstractmethod
 from typing import Any
 

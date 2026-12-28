@@ -1,6 +1,7 @@
 """
 Abstract base class for persisting and querying price history.
 """
+
 from abc import ABC, abstractmethod
 from datetime import date
 from decimal import Decimal

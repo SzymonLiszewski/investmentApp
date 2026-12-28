@@ -4,6 +4,7 @@ Django settings for running the app under Playwright e2e tests.
 File-based SQLite and mock data fetchers (no external API keys
 needed, deterministic responses).
 """
+
 import os
 import tempfile
 

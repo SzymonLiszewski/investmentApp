@@ -48,9 +48,7 @@ class PredictViewTests(TestCase):
     def test_sarima_falls_back_to_on_demand_fit(self):
         fake = [{"date": "2026-07-04", "predicted": 1.0, "lower": 0.9, "upper": 1.1}]
         with patch("analytics.views.sarima_forecast", return_value=fake) as mock_fit:
-            response = self.client.get(
-                "/api/analytics/predict/ZZZZ/", {"model": "sarima"}
-            )
+            response = self.client.get("/api/analytics/predict/ZZZZ/", {"model": "sarima"})
 
         self.assertEqual(response.status_code, 200)
         mock_fit.assert_called_once()

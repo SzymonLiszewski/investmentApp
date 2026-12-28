@@ -1,6 +1,7 @@
 """
 Repository for asset lookup and basic info (company name from DB, market data from cache/fetcher).
 """
+
 from typing import Any
 
 from base.infrastructure.interfaces.asset_repository import AbstractAssetRepository

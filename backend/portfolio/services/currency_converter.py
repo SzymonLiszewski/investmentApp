@@ -4,6 +4,7 @@ Currency converter for converting asset values between currencies.
 Uses an FXDataFetcher (default from base.services) for rates; falls back to
 yfinance when no fetcher is provided (backward compatibility).
 """
+
 import logging
 from datetime import date
 from decimal import Decimal
@@ -21,6 +22,7 @@ logger = logging.getLogger(__name__)
 def _get_default_fx_fetcher():
     """Lazy import to avoid circular imports."""
     from base.services import get_default_fx_fetcher
+
     return get_default_fx_fetcher()
 
 
@@ -31,7 +33,7 @@ class CurrencyConverter:
     fetches current rate via yfinance.
     """
 
-    def __init__(self, fx_fetcher: Optional['FXDataFetcher'] = None):
+    def __init__(self, fx_fetcher: Optional["FXDataFetcher"] = None):
         """
         Args:
             fx_fetcher: Optional. When set, used for current rate and historical
@@ -42,7 +44,7 @@ class CurrencyConverter:
         self._cache: dict[str, Decimal] = {}
         self._fx_fetcher = fx_fetcher
 
-    def _get_fx_fetcher(self) -> Optional['FXDataFetcher']:
+    def _get_fx_fetcher(self) -> Optional["FXDataFetcher"]:
         if self._fx_fetcher is not None:
             return self._fx_fetcher
         return _get_default_fx_fetcher()
@@ -85,7 +87,7 @@ class CurrencyConverter:
             Exchange rate as ``Decimal`` or ``None`` if not available.
         """
         if from_currency == to_currency:
-            return Decimal('1.0')
+            return Decimal("1.0")
 
         return self._get_cached_rate(from_currency, to_currency)
 
@@ -94,7 +96,9 @@ class CurrencyConverter:
         self._cache.clear()
 
     def _get_cached_rate(
-        self, from_currency: str, to_currency: str,
+        self,
+        from_currency: str,
+        to_currency: str,
     ) -> Decimal | None:
         """Return cached rate or fetch and cache it."""
         cache_key = f"{from_currency}_{to_currency}"
@@ -107,7 +111,9 @@ class CurrencyConverter:
         return rate
 
     def _fetch_rate(
-        self, from_currency: str, to_currency: str,
+        self,
+        from_currency: str,
+        to_currency: str,
     ) -> Decimal | None:
         """Fetch the current exchange rate (via fetcher when set, else yfinance)."""
         fetcher = self._get_fx_fetcher()
@@ -118,13 +124,16 @@ class CurrencyConverter:
         ticker_symbol = f"{from_currency}{to_currency}=X"
         try:
             ticker = yf.Ticker(ticker_symbol)
-            hist = ticker.history(period='2d')
-            if hist is not None and not hist.empty and 'Close' in hist.columns:
-                price = float(hist['Close'].iloc[-1])
+            hist = ticker.history(period="2d")
+            if hist is not None and not hist.empty and "Close" in hist.columns:
+                price = float(hist["Close"].iloc[-1])
                 return Decimal(str(price))
         except Exception as e:
             logger.warning(
-                "Failed to fetch FX rate %s→%s: %s", from_currency, to_currency, e,
+                "Failed to fetch FX rate %s→%s: %s",
+                from_currency,
+                to_currency,
+                e,
             )
         return None
 
@@ -140,14 +149,12 @@ class CurrencyConverter:
         Index: DatetimeIndex (dates). Returns None if fetcher is unavailable or fails.
         """
         if from_currency == to_currency:
-            idx = pd.date_range(start=start_date, end=end_date, freq='D')
+            idx = pd.date_range(start=start_date, end=end_date, freq="D")
             return pd.Series(1.0, index=pd.DatetimeIndex(idx))
         fetcher = self._get_fx_fetcher()
         if fetcher is None:
             return None
-        return fetcher.get_historical_fx_series(
-            from_currency, to_currency, start_date, end_date
-        )
+        return fetcher.get_historical_fx_series(from_currency, to_currency, start_date, end_date)
 
     def convert_series(
         self,
@@ -169,6 +176,6 @@ class CurrencyConverter:
         if fx_series is None or fx_series.empty:
             return series
         fx_aligned = fx_series.reindex(series.index).ffill().bfill()
-        fx_aligned = fx_aligned.replace(0, float('nan')).fillna(1.0)
+        fx_aligned = fx_aligned.replace(0, float("nan")).fillna(1.0)
         converted = series * fx_aligned
         return converted.fillna(series)

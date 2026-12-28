@@ -5,10 +5,10 @@ from rest_framework.response import Response
 from base.services import get_default_news_fetchers
 
 
-@api_view(['GET'])
+@api_view(["GET"])
 @permission_classes([AllowAny])
 def getNews(request):
-    ticker = request.GET.get('ticker')
+    ticker = request.GET.get("ticker")
     fetchers = get_default_news_fetchers()
     news = []
     for fetcher in fetchers:

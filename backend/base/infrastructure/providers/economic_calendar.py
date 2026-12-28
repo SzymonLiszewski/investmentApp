@@ -1,6 +1,7 @@
 """
 Economic calendar fetcher using Alpha Vantage API.
 """
+
 import csv
 
 import requests
@@ -25,19 +26,19 @@ class AlphaVantageEconomicCalendarFetcher(EconomicCalendarFetcher):
         self._api_key = api_key
 
     def get_earnings(self) -> list:
-        url = f'https://www.alphavantage.co/query?function=EARNINGS_CALENDAR&horizon=3month&apikey={self._api_key}'
+        url = f"https://www.alphavantage.co/query?function=EARNINGS_CALENDAR&horizon=3month&apikey={self._api_key}"
         with requests.Session() as s:
             download = s.get(url)
-            decoded_content = download.content.decode('utf-8')
-            cr = csv.reader(decoded_content.splitlines(), delimiter=',')
+            decoded_content = download.content.decode("utf-8")
+            cr = csv.reader(decoded_content.splitlines(), delimiter=",")
             my_list = list(cr)
             return my_list[1:]
 
     def get_ipo(self) -> list:
-        url = f'https://www.alphavantage.co/query?function=IPO_CALENDAR&apikey={self._api_key}'
+        url = f"https://www.alphavantage.co/query?function=IPO_CALENDAR&apikey={self._api_key}"
         with requests.Session() as s:
             download = s.get(url)
-            decoded_content = download.content.decode('utf-8')
-            cr = csv.reader(decoded_content.splitlines(), delimiter=',')
+            decoded_content = download.content.decode("utf-8")
+            cr = csv.reader(decoded_content.splitlines(), delimiter=",")
             my_list = list(cr)
             return my_list[1:]

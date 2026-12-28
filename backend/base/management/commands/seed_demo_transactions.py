@@ -2,6 +2,7 @@
 Seed demo user with sample transactions and generate portfolio snapshots.
 Depends on: seed_demo_user (demo user exists) and asset seeds (stocks, crypto, etc.).
 """
+
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -40,9 +41,7 @@ class Command(BaseCommand):
             user = User.objects.get(username=username)
         except User.DoesNotExist:
             self.stdout.write(
-                self.style.ERROR(
-                    f'User "{username}" not found. Run seed_demo_user first.'
-                )
+                self.style.ERROR(f'User "{username}" not found. Run seed_demo_user first.')
             )
             return
 
@@ -55,13 +54,9 @@ class Command(BaseCommand):
                 )
             return
 
-        stocks = list(
-            Asset.objects.filter(asset_type=Asset.AssetType.STOCKS)
-            .order_by("id")[:3]
-        )
+        stocks = list(Asset.objects.filter(asset_type=Asset.AssetType.STOCKS).order_by("id")[:3])
         cryptos = list(
-            Asset.objects.filter(asset_type=Asset.AssetType.CRYPTOCURRENCIES)
-            .order_by("id")[:1]
+            Asset.objects.filter(asset_type=Asset.AssetType.CRYPTOCURRENCIES).order_by("id")[:1]
         )
         if not stocks and not cryptos:
             self.stdout.write(
@@ -146,15 +141,11 @@ class Command(BaseCommand):
         first_date = min(t.date for t in txs)
         end_date = today
         try:
-            snapshots = service.build_snapshots_for_user(
-                user, first_date, end_date, currency="PLN"
-            )
+            snapshots = service.build_snapshots_for_user(user, first_date, end_date, currency="PLN")
             self.stdout.write(
                 self.style.SUCCESS(
                     f"Generated {len(snapshots)} portfolio snapshot(s) from {first_date} to {end_date}."
                 )
             )
         except Exception as e:
-            self.stderr.write(
-                self.style.ERROR(f"Snapshot generation failed: {e}")
-            )
+            self.stderr.write(self.style.ERROR(f"Snapshot generation failed: {e}"))

@@ -2,6 +2,7 @@
 Service for serving stock data (basic info, fundamental, technical) from DB cache
 or from the fetcher when cache is missing or stale.
 """
+
 import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any

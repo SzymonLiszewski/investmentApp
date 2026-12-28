@@ -12,8 +12,12 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--sarima", action="store_true", help="Run the SARIMA forecast batch")
-        parser.add_argument("--regression", action="store_true", help="Train the shared regression model")
-        parser.add_argument("--all", action="store_true", help="Run both (default when no flag given)")
+        parser.add_argument(
+            "--regression", action="store_true", help="Train the shared regression model"
+        )
+        parser.add_argument(
+            "--all", action="store_true", help="Run both (default when no flag given)"
+        )
         parser.add_argument(
             "--symbols",
             type=str,
@@ -32,15 +36,19 @@ class Command(BaseCommand):
             if options["symbols"]:
                 symbols = [s.strip().upper() for s in options["symbols"].split(",") if s.strip()]
             result = run_sarima_batch(symbols)
-            self.stdout.write(self.style.SUCCESS(
-                f"SARIMA batch: {len(result['succeeded'])} succeeded, {len(result['failed'])} failed"
-            ))
+            self.stdout.write(
+                self.style.SUCCESS(
+                    f"SARIMA batch: {len(result['succeeded'])} succeeded, {len(result['failed'])} failed"
+                )
+            )
             for symbol, error in result["failed"].items():
                 self.stdout.write(self.style.WARNING(f"  {symbol}: {error}"))
 
         if run_regression:
             meta = train_and_save_regression_model()
-            self.stdout.write(self.style.SUCCESS(
-                f"Regression model trained on {meta['symbol']} "
-                f"({meta['n_samples']} samples) -> {meta['path']}"
-            ))
+            self.stdout.write(
+                self.style.SUCCESS(
+                    f"Regression model trained on {meta['symbol']} "
+                    f"({meta['n_samples']} samples) -> {meta['path']}"
+                )
+            )

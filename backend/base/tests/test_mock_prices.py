@@ -1,4 +1,5 @@
 """Tests for the random-walk mock price fetchers."""
+
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -26,7 +27,9 @@ class MockPriceWalkTests(TestCase):
         ]
 
     def test_daily_fetches_move_the_price_and_continue_the_walk(self):
-        self.repo.save_prices("AAPL", [{"date": MONDAY - timedelta(days=3), "close": Decimal("500")}])
+        self.repo.save_prices(
+            "AAPL", [{"date": MONDAY - timedelta(days=3), "close": Decimal("500")}]
+        )
 
         prices = self.fetch_day_by_day(self.fetcher, 5)
 
@@ -46,7 +49,9 @@ class MockPriceWalkTests(TestCase):
 
     def test_current_price_matches_the_history_of_today(self):
         today = date.today()
-        self.repo.save_prices("BTC", [{"date": today - timedelta(days=2), "close": Decimal("1000")}])
+        self.repo.save_prices(
+            "BTC", [{"date": today - timedelta(days=2), "close": Decimal("1000")}]
+        )
         fetcher = MockCryptoDataFetcher(self.repo.get_last_close_before)
 
         history = fetcher.get_historical_prices(["BTC"], today, today)["BTC"]

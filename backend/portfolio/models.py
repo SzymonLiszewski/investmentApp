@@ -11,9 +11,10 @@ class UserAsset(models.Model):
     Currently open positions of the user: for each asset, the quantity held and
     the average purchase price (and its currency) for that position.
     """
+
     owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="ownedAssets")
     ownedAsset = models.ForeignKey(Asset, on_delete=models.CASCADE)
-    quantity = models.DecimalField(max_digits=18, decimal_places=8, default=Decimal('0'))
+    quantity = models.DecimalField(max_digits=18, decimal_places=8, default=Decimal("0"))
     average_purchase_price = models.DecimalField(
         max_digits=18,
         decimal_places=6,
@@ -44,24 +45,22 @@ class Transactions(models.Model):
     id = models.AutoField(primary_key=True)
 
     class transaction_type(models.TextChoices):
-        BUY = 'B', 'buy'
-        SELL = 'S', 'sell'
+        BUY = "B", "buy"
+        SELL = "S", "sell"
 
     owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="transactions")
     product = models.ForeignKey(Asset, on_delete=models.CASCADE)
     transactionType = models.CharField(
-        max_length=2,
-        choices=transaction_type.choices,
-        default=transaction_type.BUY
+        max_length=2, choices=transaction_type.choices, default=transaction_type.BUY
     )
-    quantity = models.DecimalField(max_digits=18, decimal_places=8, default=Decimal('0'))
-    price = models.DecimalField(max_digits=18, decimal_places=4, default=Decimal('0'))
-    date = models.DateField(default='2024-01-01')
+    quantity = models.DecimalField(max_digits=18, decimal_places=8, default=Decimal("0"))
+    price = models.DecimalField(max_digits=18, decimal_places=4, default=Decimal("0"))
+    date = models.DateField(default="2024-01-01")
     currency = models.CharField(
         max_length=10,
         blank=True,
         null=True,
-        help_text='Currency of price when set (e.g. PLN). When null, price is in asset native currency.',
+        help_text="Currency of price when set (e.g. PLN). When null, price is in asset native currency.",
     )
     external_id = models.CharField(
         max_length=255,
@@ -85,46 +84,47 @@ class Transactions(models.Model):
 
 class PortfolioSnapshot(models.Model):
     """Daily snapshot of a user's total portfolio value and cost basis."""
+
     user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name='portfolio_snapshots',
+        User,
+        on_delete=models.CASCADE,
+        related_name="portfolio_snapshots",
     )
     date = models.DateField()
-    currency = models.CharField(max_length=10, default='PLN')
+    currency = models.CharField(max_length=10, default="PLN")
     total_value = models.DecimalField(max_digits=15, decimal_places=2)
     total_invested = models.DecimalField(
         max_digits=15,
         decimal_places=2,
-        default=Decimal('0'),
-        help_text='Cumulative net cash invested (purchases minus sales) up to this date.',
+        default=Decimal("0"),
+        help_text="Cumulative net cash invested (purchases minus sales) up to this date.",
     )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        unique_together = ('user', 'date', 'currency')
-        ordering = ['date']
+        unique_together = ("user", "date", "currency")
+        ordering = ["date"]
         indexes = [
-            models.Index(fields=['user', 'date']),
+            models.Index(fields=["user", "date"]),
         ]
 
     def __str__(self):
-        return (
-            f"Snapshot {self.user.username} {self.date} "
-            f"{self.total_value} {self.currency}"
-        )
+        return f"Snapshot {self.user.username} {self.date} {self.total_value} {self.currency}"
 
 
 class WatchlistItem(models.Model):
     """A stock or ETF the user follows on the analysis page."""
-    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='watchlist')
+
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="watchlist")
     asset = models.ForeignKey(Asset, on_delete=models.CASCADE)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ['created_at', 'id']
+        ordering = ["created_at", "id"]
         constraints = [
             models.UniqueConstraint(
-                fields=['owner', 'asset'],
-                name='uniq_watchlistitem_owner_asset',
+                fields=["owner", "asset"],
+                name="uniq_watchlistitem_owner_asset",
             ),
         ]
 

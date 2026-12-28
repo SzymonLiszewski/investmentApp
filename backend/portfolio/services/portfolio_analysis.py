@@ -1,6 +1,7 @@
 """
 Portfolio risk indicators (Sharpe, Sortino, Alpha) and benchmark data.
 """
+
 from collections.abc import Iterable
 from datetime import date, datetime
 from decimal import Decimal
@@ -17,7 +18,7 @@ from portfolio.services.currency_converter import CurrencyConverter
 if TYPE_CHECKING:
     from base.infrastructure.interfaces.market_data_fetcher import StockDataFetcher
 
-DEFAULT_BENCHMARK_TICKER = '^GSPC'
+DEFAULT_BENCHMARK_TICKER = "^GSPC"
 ANNUALIZATION_DAYS = 252
 RISK_FREE_RATE = 0.01  # 1% per year
 
@@ -28,14 +29,14 @@ def _to_date(d):
         return d
     if isinstance(d, datetime):
         return d.date()
-    return datetime.strptime(str(d)[:10], '%Y-%m-%d').date()
+    return datetime.strptime(str(d)[:10], "%Y-%m-%d").date()
 
 
 def get_benchmark_series(
     start_date,
     end_date,
     ticker: str = DEFAULT_BENCHMARK_TICKER,
-    stock_data_fetcher: Optional['StockDataFetcher'] = None,
+    stock_data_fetcher: Optional["StockDataFetcher"] = None,
 ) -> pd.Series | None:
     """
     Fetch benchmark (e.g. S&P 500) price series for the given date range.
@@ -106,17 +107,15 @@ def _cash_flows(total_invested: pd.Series) -> pd.Series:
     return total_invested.diff().fillna(total_invested.iloc[0])
 
 
-def _portfolio_returns(
-    portfolio_value: pd.Series, total_invested: pd.Series | None
-) -> pd.Series:
+def _portfolio_returns(portfolio_value: pd.Series, total_invested: pd.Series | None) -> pd.Series:
     """Daily returns; with total_invested, deposits and withdrawals are excluded."""
     if total_invested is None:
         return portfolio_value.pct_change().dropna()
     previous = portfolio_value.shift(1)
     # r_t = (V_t - V_{t-1} - CF_t) / V_{t-1}; avoid div by zero
-    returns = (
-        portfolio_value - previous - _cash_flows(total_invested)
-    ) / previous.replace(0, np.nan)
+    returns = (portfolio_value - previous - _cash_flows(total_invested)) / previous.replace(
+        0, np.nan
+    )
     returns = returns.dropna()
     return returns[np.isfinite(returns)]
 
@@ -138,9 +137,7 @@ def _benchmark_comparison(
     """
     invested = float(total_invested.iloc[-1])
     prices = benchmark_data.reindex(portfolio_value.index).ffill()
-    benchmark_value = _simulate_benchmark_value(
-        _cash_flows(total_invested), prices
-    ).iloc[-1]
+    benchmark_value = _simulate_benchmark_value(_cash_flows(total_invested), prices).iloc[-1]
     if pd.isna(benchmark_value) or invested <= 0:
         return None, None
     portfolio_profit = float(portfolio_value.iloc[-1]) - invested
@@ -148,9 +145,7 @@ def _benchmark_comparison(
     return float((portfolio_profit - benchmark_profit) / invested), benchmark_profit
 
 
-def _capm_alpha(
-    portfolio_returns: pd.Series, benchmark_data: pd.Series
-) -> float | None:
+def _capm_alpha(portfolio_returns: pd.Series, benchmark_data: pd.Series) -> float | None:
     """Annualized intercept of portfolio returns regressed on benchmark returns."""
     benchmark_returns = benchmark_data.pct_change().dropna()
     common = portfolio_returns.index.intersection(benchmark_returns.index)
@@ -209,9 +204,7 @@ def calculateIndicators(
     sortino = _annualized_ratio(excess_return, returns[returns < 0].std())
 
     if use_cash_flows:
-        alpha, benchmark_profit = _benchmark_comparison(
-            portfolio_value, benchmark_data, invested
-        )
+        alpha, benchmark_profit = _benchmark_comparison(portfolio_value, benchmark_data, invested)
     else:
         alpha, benchmark_profit = _capm_alpha(returns, benchmark_data), None
     return sharpe, sortino, alpha, benchmark_profit
@@ -223,7 +216,7 @@ NO_DATA = -100
 
 def get_portfolio_indicators(user, currency: str, start_date: date, end_date: date) -> dict:
     """Sharpe, Sortino and Alpha of the user's snapshots against the benchmark."""
-    no_data = {'sharpe': NO_DATA, 'sortino': NO_DATA, 'alpha': NO_DATA}
+    no_data = {"sharpe": NO_DATA, "sortino": NO_DATA, "alpha": NO_DATA}
     snapshots = get_portfolio_snapshots(user, currency, start_date, end_date)
     if not snapshots:
         return no_data
@@ -231,14 +224,12 @@ def get_portfolio_indicators(user, currency: str, start_date: date, end_date: da
     value_series, invested_series = snapshots_to_value_series(snapshots)
 
     # The benchmark is in USD; convert with the historical rate of each day
-    if currency != 'USD':
+    if currency != "USD":
         converter = CurrencyConverter()
         invested_series = converter.convert_series(
-            invested_series, currency, 'USD', start_date, end_date
+            invested_series, currency, "USD", start_date, end_date
         )
-        value_series = converter.convert_series(
-            value_series, currency, 'USD', start_date, end_date
-        )
+        value_series = converter.convert_series(value_series, currency, "USD", start_date, end_date)
 
     benchmark = get_benchmark_series(start_date, end_date)
     if benchmark is None or benchmark.empty:
@@ -252,11 +243,11 @@ def get_portfolio_indicators(user, currency: str, start_date: date, end_date: da
     )
     result = {
         name: value if value is not None else NO_DATA
-        for name, value in (('sharpe', sharpe), ('sortino', sortino), ('alpha', alpha))
+        for name, value in (("sharpe", sharpe), ("sortino", sortino), ("alpha", alpha))
     }
     benchmark_profit = _from_usd(benchmark_profit_usd, currency)
     if benchmark_profit is not None:
-        result['benchmark_profit'] = benchmark_profit
+        result["benchmark_profit"] = benchmark_profit
     return result
 
 
@@ -264,7 +255,7 @@ def _from_usd(amount: float | None, currency: str) -> float | None:
     """Convert a USD amount at today's rate, for display."""
     if amount is None:
         return None
-    if currency == 'USD':
+    if currency == "USD":
         return float(amount)
-    converted = CurrencyConverter().convert(Decimal(str(amount)), 'USD', currency)
+    converted = CurrencyConverter().convert(Decimal(str(amount)), "USD", currency)
     return float(converted) if converted is not None else None

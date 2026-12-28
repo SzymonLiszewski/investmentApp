@@ -1,6 +1,7 @@
 """
 Abstract base classes for fetching market data.
 """
+
 import logging
 from abc import ABC, abstractmethod
 from datetime import date
@@ -71,9 +72,9 @@ class CryptoDataFetcher(ABC):
         if price is None or currency is None:
             return None
         return {
-            'symbol': symbol,
-            'current_price': price,
-            'currency': currency,
+            "symbol": symbol,
+            "current_price": price,
+            "currency": currency,
         }
 
 

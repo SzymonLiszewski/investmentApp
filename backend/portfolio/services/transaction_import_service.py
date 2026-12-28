@@ -4,6 +4,7 @@ Import transactions from normalized rows produced by infrastructure parsers.
 Parsers (per broker / file format) map source data into ``NormalizedTransactionImportRow``;
 this module validates, resolves assets and prices, persists ``Transactions``, and updates positions.
 """
+
 from __future__ import annotations
 
 import logging
@@ -108,9 +109,7 @@ def _validate_row(user: User, row: NormalizedTransactionImportRow) -> str:
         raise _RowRejected("error", "quantity must be positive")
 
     external_id = _normalize_external_id(row.external_id)
-    if external_id and Transactions.objects.filter(
-        owner=user, external_id=external_id
-    ).exists():
+    if external_id and Transactions.objects.filter(owner=user, external_id=external_id).exists():
         raise _RowRejected("skipped_duplicate", "external_id already imported")
 
     if not (row.product_id or row.symbol or row.name):
@@ -161,7 +160,7 @@ def _save_row(
             product=asset,
             transactionType=tx_type,
             quantity=Decimal(str(row.quantity)),
-            price=price if price is not None else Decimal('0'),
+            price=price if price is not None else Decimal("0"),
             date=row.trade_date,
             currency=row.currency or market_currency,
             external_id=_normalize_external_id(row.external_id),
@@ -179,20 +178,14 @@ def _process_single_import_row(
 ) -> TransactionImportRowOutcome:
     idx = row.source_row_index
     try:
-        tx = _save_row(
-            user, row, stock_fetcher=stock_fetcher, crypto_fetcher=crypto_fetcher
-        )
+        tx = _save_row(user, row, stock_fetcher=stock_fetcher, crypto_fetcher=crypto_fetcher)
     except _RowRejected as e:
-        return TransactionImportRowOutcome(
-            source_row_index=idx, status=e.status, message=e.message
-        )
+        return TransactionImportRowOutcome(source_row_index=idx, status=e.status, message=e.message)
     except serializers.ValidationError as e:
         return TransactionImportRowOutcome(
             source_row_index=idx, status="error", message=str(e.detail)
         )
-    return TransactionImportRowOutcome(
-        source_row_index=idx, status="created", transaction_id=tx.id
-    )
+    return TransactionImportRowOutcome(source_row_index=idx, status="created", transaction_id=tx.id)
 
 
 def _processing_order(row: NormalizedTransactionImportRow) -> tuple[date, bool]:
@@ -254,7 +247,5 @@ def import_normalized_transactions(
             crypto_fetcher=crypto_fetcher,
         )
     result = TransactionImportResult(outcomes=outcomes)
-    _rebuild_snapshots_after_import(
-        user, result, rows, rebuild_snapshots=rebuild_snapshots
-    )
+    _rebuild_snapshots_after_import(user, result, rows, rebuild_snapshots=rebuild_snapshots)
     return result

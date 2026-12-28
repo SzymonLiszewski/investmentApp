@@ -19,9 +19,18 @@ logger = logging.getLogger(__name__)
 
 # Request fields that describe the asset, in the shape get_or_create_asset takes
 _ASSET_FIELDS = (
-    'symbol', 'name', 'asset_type', 'bond_type', 'bond_series', 'maturity_date',
-    'interest_rate_type', 'interest_rate', 'wibor_margin', 'inflation_margin',
-    'base_interest_rate', 'face_value',
+    "symbol",
+    "name",
+    "asset_type",
+    "bond_type",
+    "bond_series",
+    "maturity_date",
+    "interest_rate_type",
+    "interest_rate",
+    "wibor_margin",
+    "inflation_margin",
+    "base_interest_rate",
+    "face_value",
 )
 
 
@@ -38,7 +47,7 @@ def get_or_create_asset(  # noqa: C901, PLR0913
     wibor_margin=None,
     inflation_margin=None,
     base_interest_rate=None,
-    face_value=None
+    face_value=None,
 ):
     """Get existing asset by ID or find/create asset by symbol/name and asset_type."""
     asset = None
@@ -53,52 +62,49 @@ def get_or_create_asset(  # noqa: C901, PLR0913
     if not asset and (symbol or name):
         if symbol:
             asset = Asset.objects.filter(
-                symbol=symbol,
-                asset_type=asset_type or Asset.AssetType.STOCKS
+                symbol=symbol, asset_type=asset_type or Asset.AssetType.STOCKS
             ).first()
         elif name:
             asset = Asset.objects.filter(
-                name=name,
-                asset_type=asset_type or Asset.AssetType.STOCKS
+                name=name, asset_type=asset_type or Asset.AssetType.STOCKS
             ).first()
 
         if not asset:
-            asset_data = {
-                'name': name,
-                'asset_type': asset_type or Asset.AssetType.STOCKS
-            }
+            asset_data = {"name": name, "asset_type": asset_type or Asset.AssetType.STOCKS}
             if symbol:
-                asset_data['symbol'] = symbol
-            if asset_type == 'bonds':
+                asset_data["symbol"] = symbol
+            if asset_type == "bonds":
                 if bond_type:
-                    asset_data['bond_type'] = bond_type
+                    asset_data["bond_type"] = bond_type
                 if bond_series:
-                    asset_data['bond_series'] = bond_series
+                    asset_data["bond_series"] = bond_series
                 if maturity_date:
-                    asset_data['maturity_date'] = maturity_date
+                    asset_data["maturity_date"] = maturity_date
                 if interest_rate_type:
-                    asset_data['interest_rate_type'] = interest_rate_type
+                    asset_data["interest_rate_type"] = interest_rate_type
                 if interest_rate is not None:
-                    asset_data['interest_rate'] = interest_rate
+                    asset_data["interest_rate"] = interest_rate
                 if wibor_margin is not None:
-                    asset_data['wibor_margin'] = wibor_margin
+                    asset_data["wibor_margin"] = wibor_margin
                 if inflation_margin is not None:
-                    asset_data['inflation_margin'] = inflation_margin
+                    asset_data["inflation_margin"] = inflation_margin
                 if base_interest_rate is not None:
-                    asset_data['base_interest_rate'] = base_interest_rate
+                    asset_data["base_interest_rate"] = base_interest_rate
                 if face_value is not None:
-                    asset_data['face_value'] = face_value
+                    asset_data["face_value"] = face_value
 
             asset_serializer = AssetSerializer(data=asset_data)
             if asset_serializer.is_valid():
                 asset = asset_serializer.save()
             else:
-                raise serializers.ValidationError({'asset': asset_serializer.errors})
+                raise serializers.ValidationError({"asset": asset_serializer.errors})
 
     if not asset:
-        raise serializers.ValidationError({
-            'product': 'Asset must be provided either as product ID or asset data (symbol/name, asset_type)'
-        })
+        raise serializers.ValidationError(
+            {
+                "product": "Asset must be provided either as product ID or asset data (symbol/name, asset_type)"
+            }
+        )
 
     return asset
 
@@ -110,11 +116,11 @@ def get_target_currency_for_user(user) -> str:
     """
     latest = (
         PortfolioSnapshot.objects.filter(user=user)
-        .order_by('-date')
-        .values_list('currency', flat=True)
+        .order_by("-date")
+        .values_list("currency", flat=True)
         .first()
     )
-    return latest or 'PLN'
+    return latest or "PLN"
 
 
 def _get_price_at_date(
@@ -127,6 +133,7 @@ def _get_price_at_date(
     """
     if price_series is None or price_series.empty:
         return None
+
     # Use date-only comparison to avoid "Invalid comparison between dtype=datetime64 and date"
     def index_as_date(i):
         return i.date() if hasattr(i, "date") else i
@@ -225,13 +232,9 @@ def resolve_price_and_currency(  # noqa: PLR0913
         return market_price, None
 
     target_currency = get_target_currency_for_user(user)
-    native_currency = AssetManager(
-        default_currency=target_currency
-    )._get_native_currency(asset)
+    native_currency = AssetManager(default_currency=target_currency)._get_native_currency(asset)
     if native_currency != target_currency:
-        converted = CurrencyConverter().convert(
-            market_price, native_currency, target_currency
-        )
+        converted = CurrencyConverter().convert(market_price, native_currency, target_currency)
         if converted is not None:
             market_price = converted
     return market_price, target_currency
@@ -242,35 +245,37 @@ def create_transaction(user, data) -> Transactions:
     Create a transaction from validated TransactionSerializer data: find or create
     the asset, fill in a missing price, save, then rebuild the user's snapshots.
     """
-    asset = data.get('product') or get_or_create_asset(
+    asset = data.get("product") or get_or_create_asset(
         **{name: data.get(name) for name in _ASSET_FIELDS}
     )
     price, market_currency = resolve_price_and_currency(
         user,
         asset,
-        symbol=data.get('symbol'),
-        asset_type=data.get('asset_type'),
-        trade_date=data.get('date') or date.today(),
-        price_value=data.get('price'),
+        symbol=data.get("symbol"),
+        asset_type=data.get("asset_type"),
+        trade_date=data.get("date") or date.today(),
+        price_value=data.get("price"),
     )
 
     fields = {
         name: data[name]
-        for name in ('transactionType', 'quantity', 'date', 'currency', 'external_id')
+        for name in ("transactionType", "quantity", "date", "currency", "external_id")
         if name in data
     }
     if market_currency is not None:
-        fields['currency'] = market_currency
+        fields["currency"] = market_currency
     tx = record_transaction(
         owner=user,
         product=asset,
-        price=price if price is not None else Decimal('0'),
+        price=price if price is not None else Decimal("0"),
         **fields,
     )
 
     try:
         PortfolioSnapshotService().build_snapshots_for_user(
-            user=user, start_date=tx.date, end_date=date.today(),
+            user=user,
+            start_date=tx.date,
+            end_date=date.today(),
         )
     except Exception:
         logger.exception("Snapshot rebuild failed after transaction creation")
@@ -308,22 +313,21 @@ def update_user_asset(tx):
     am = AssetManager()
     is_buy = tx.transactionType == Transactions.transaction_type.BUY
     delta = tx.quantity if is_buy else -tx.quantity
-    prev_qty = Decimal('0') if created else user_product.quantity
+    prev_qty = Decimal("0") if created else user_product.quantity
     new_quantity = prev_qty + delta
     if new_quantity < 0:
-        raise serializers.ValidationError({
-            'quantity': [
-                f'Cannot sell {tx.quantity.normalize():f}: '
-                f'only {prev_qty.normalize():f} held.'
-            ]
-        })
+        raise serializers.ValidationError(
+            {
+                "quantity": [
+                    f"Cannot sell {tx.quantity.normalize():f}: only {prev_qty.normalize():f} held."
+                ]
+            }
+        )
 
-    tx_currency = (
-        (tx.currency or "").strip() or am._get_native_currency(tx.product)
-    )
+    tx_currency = (tx.currency or "").strip() or am._get_native_currency(tx.product)
 
     if new_quantity == 0:
-        user_product.quantity = Decimal('0')
+        user_product.quantity = Decimal("0")
         user_product.average_purchase_price = None
         user_product.currency = None
         user_product.save()
@@ -332,9 +336,7 @@ def update_user_asset(tx):
     # Different currency than existing position → full recalc from all transactions
     existing_currency = (user_product.currency or "").strip()
     if not created and existing_currency and tx_currency and existing_currency != tx_currency:
-        cost_basis = am._get_cost_basis(
-            tx.owner, tx.product, new_quantity
-        )
+        cost_basis = am._get_cost_basis(tx.owner, tx.product, new_quantity)
         if cost_basis is not None and cost_basis > 0:
             user_product.average_purchase_price = cost_basis / new_quantity
             user_product.currency = tx_currency

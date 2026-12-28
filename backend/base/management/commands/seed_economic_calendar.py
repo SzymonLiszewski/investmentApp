@@ -1,6 +1,7 @@
 """
 Seed database with sample economic calendar events (earnings and IPO) for development/testing.
 """
+
 from datetime import date, timedelta
 from decimal import Decimal
 

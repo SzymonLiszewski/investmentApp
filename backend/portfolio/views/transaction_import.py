@@ -105,7 +105,9 @@ class BinanceTransactionHistoryImportView(APIView):
         except Exception:
             logger.exception("Binance transaction history parse failed")
             return Response(
-                {"detail": "Could not read the spreadsheet. Check that it is a valid Binance Transaction History export."},
+                {
+                    "detail": "Could not read the spreadsheet. Check that it is a valid Binance Transaction History export."
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
