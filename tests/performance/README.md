@@ -14,7 +14,7 @@ docker compose -f tests/performance/docker-compose.yml down -v
 ```
 
 Other profiles: `soak` (25 users, 30 min) and `sarima` (on-demand SARIMA only).
-Options: `--users 10,20`, `--duration 120`, `--ramp 15`, `--url`, `--accounts`, `--password`.
+Options: `--users 10,20`, `--duration 120`, `--ramp 15`, `--url`, `--setup`, `--accounts`, `--password`.
 
 Results go to `results/<time>-<profile>/`: `summary.md`, plus JMeter's HTML
 report for every step. The summary leaves out the ramp-up; the HTML report does not.
@@ -44,7 +44,14 @@ The target needs `USE_MOCK_DATA_FETCHER=true` and the test accounts. A load test
 make the site unavailable: back up the database, agree on a time, never run it from CI.
 
 ```bash
-python manage.py seed_load_test --users 200 --password '<secret>'   # in the backend container
-node tests/performance/run.mjs steps --url https://<host> --allow-remote --password '<secret>'
-python manage.py seed_load_test --delete                            # removes only loadtest_* accounts
+node tests/performance/run.mjs smoke --url https://<host> --allow-remote --setup
+node tests/performance/run.mjs steps --url https://<host> --allow-remote --setup
 ```
+
+`--setup` creates the missing `loadtest_*` accounts and their portfolios through the public
+API, with a random password saved in `results/accounts-<host>.json`. With access to the
+server, `python manage.py seed_load_test --users 200 --password '<secret>'` does the same
+faster; then pass that `--password` instead of `--setup`.
+
+The API cannot delete accounts. Afterwards run `python manage.py seed_load_test --delete`
+(removes only `loadtest_*`) or delete them in Django admin.

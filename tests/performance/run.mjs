@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { accountPassword, createAccounts } from './accounts.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const JMETER_VERSION = '5.6.3';
@@ -36,8 +37,9 @@ const { values: opts, positionals } = parseArgs({
     users: { type: 'string' }, // e.g. "10,25,50"
     duration: { type: 'string' }, // seconds measured per step, after the ramp-up
     ramp: { type: 'string', default: '15' },
+    setup: { type: 'boolean', default: false }, // create missing accounts through the API
     accounts: { type: 'string', default: '200' }, // as given to seed_load_test --users
-    password: { type: 'string', default: 'LoadTest123!' },
+    password: { type: 'string' },
     'allow-remote': { type: 'boolean', default: false },
   },
 });
@@ -104,20 +106,18 @@ function threads(users) {
   return { guests: Math.max(1, users - members - writers), members, writers, sarima: 0 };
 }
 
+const accountsNeeded = (users) => threads(users).members + threads(users).writers;
+
 function runStep(jar, users, dir) {
-  const mix = threads(users);
-  if (mix.members + mix.writers > Number(opts.accounts)) {
-    fail(`${users} users need ${mix.members + mix.writers} accounts, but --accounts is ${opts.accounts}`);
-  }
   const properties = {
     protocol: target.protocol.replace(':', ''),
     host: target.hostname,
     port: target.port || (target.protocol === 'https:' ? 443 : 80),
-    accounts: opts.accounts,
-    password: opts.password,
+    accounts,
+    password,
     rampUp: ramp,
     duration: ramp + duration,
-    ...mix,
+    ...threads(users),
   };
   mkdirSync(dir, { recursive: true });
   const result = spawnSync(
@@ -206,6 +206,26 @@ function table(rows, firstColumn) {
         `| ${r.label} | ${r.count} | ${r.rps.toFixed(1)} | ${r.errorPct.toFixed(1)}% | ${r.p50} ms | ${r.p95} ms | ${r.p99} ms |`
     ),
   ].join('\n');
+}
+
+const needed = Math.max(...steps.map(accountsNeeded));
+const isLocal = LOCAL_HOSTS.includes(target.hostname);
+// Remote accounts get a random password, kept in the git-ignored results folder
+const passwordFile = join(HERE, 'results', `accounts-${target.hostname}.json`);
+const accounts = opts.setup ? needed : Number(opts.accounts);
+if (needed > accounts) fail(`These steps need ${needed} accounts, but --accounts is ${accounts}`);
+if (needed && !isLocal && !opts.password && !opts.setup && !existsSync(passwordFile)) {
+  fail('Pass --password of the loadtest_* accounts, or --setup to create them');
+}
+const password = opts.password ?? (isLocal ? 'LoadTest123!' : accountPassword(passwordFile));
+
+if (opts.setup && needed) {
+  console.log(`Preparing ${needed} accounts on ${target.origin}`);
+  try {
+    console.log(`Created ${await createAccounts(target.origin, needed, password)}, the rest existed.`);
+  } catch (error) {
+    fail(error.message);
+  }
 }
 
 const jar = await findJmeter();
