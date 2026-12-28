@@ -33,7 +33,15 @@ class ParseBinanceTransactionHistoryTests(SimpleTestCase):
         buf = _build_workbook(
             [
                 ["", "2026-06-13 20:18:28", "Spot", "Buy Crypto With Fiat", "PLN", "-990.86", ""],
-                ["", "2026-06-13 20:18:34", "Spot", "Buy Crypto With Fiat", "BTC", "0.00419071", ""],
+                [
+                    "",
+                    "2026-06-13 20:18:34",
+                    "Spot",
+                    "Buy Crypto With Fiat",
+                    "BTC",
+                    "0.00419071",
+                    "",
+                ],
             ]
         )
         rows = parse_binance_transaction_history_xlsx(buf)
@@ -46,7 +54,9 @@ class ParseBinanceTransactionHistoryTests(SimpleTestCase):
         self.assertAlmostEqual(row.quantity, 0.00419071)
         self.assertAlmostEqual(row.price, 990.86 / 0.00419071)
         self.assertEqual(row.currency, "PLN")
-        self.assertEqual(row.external_id, "binance:Spot:buy crypto with fiat:2026-06-13 20:18:34:BTC:0.00419071")
+        self.assertEqual(
+            row.external_id, "binance:Spot:buy crypto with fiat:2026-06-13 20:18:34:BTC:0.00419071"
+        )
 
     def test_parses_sell_pair_into_single_sell_row(self):
         buf = _build_workbook(
@@ -67,7 +77,15 @@ class ParseBinanceTransactionHistoryTests(SimpleTestCase):
     def test_skips_non_trade_operations(self):
         buf = _build_workbook(
             [
-                ["", "2026-01-01 07:54:33", "Spot", "Simple Earn Flexible Interest", "ETH", "0.00000005", ""],
+                [
+                    "",
+                    "2026-01-01 07:54:33",
+                    "Spot",
+                    "Simple Earn Flexible Interest",
+                    "ETH",
+                    "0.00000005",
+                    "",
+                ],
                 ["", "2026-04-20 19:53:33", "Funding", "Withdraw", "ETH", "-0.002", ""],
                 ["", "2026-06-13 20:05:48", "Spot", "Deposit", "PLN", "990", ""],
                 ["", "2026-02-26 04:46:40", "Spot", "Airdrop Assets", "SXT", "7.02042298", ""],
@@ -79,7 +97,15 @@ class ParseBinanceTransactionHistoryTests(SimpleTestCase):
     def test_unpaired_crypto_leg_gets_no_price(self):
         buf = _build_workbook(
             [
-                ["", "2026-06-13 20:18:34", "Spot", "Buy Crypto With Fiat", "BTC", "0.00419071", ""],
+                [
+                    "",
+                    "2026-06-13 20:18:34",
+                    "Spot",
+                    "Buy Crypto With Fiat",
+                    "BTC",
+                    "0.00419071",
+                    "",
+                ],
             ]
         )
         rows = parse_binance_transaction_history_xlsx(buf)
@@ -92,7 +118,15 @@ class ParseBinanceTransactionHistoryTests(SimpleTestCase):
         buf = _build_workbook(
             [
                 ["", "2026-06-13 10:00:00", "Spot", "Buy Crypto With Fiat", "PLN", "-990.86", ""],
-                ["", "2026-06-13 20:18:34", "Spot", "Buy Crypto With Fiat", "BTC", "0.00419071", ""],
+                [
+                    "",
+                    "2026-06-13 20:18:34",
+                    "Spot",
+                    "Buy Crypto With Fiat",
+                    "BTC",
+                    "0.00419071",
+                    "",
+                ],
             ]
         )
         rows = parse_binance_transaction_history_xlsx(buf)
@@ -103,7 +137,15 @@ class ParseBinanceTransactionHistoryTests(SimpleTestCase):
         buf = _build_workbook(
             [
                 ["", "2026-06-13 20:18:28", "Spot", "Buy Crypto With Fiat", "PLN", "-990.86", ""],
-                ["", "2026-06-13 20:18:34", "Spot", "Buy Crypto With Fiat", "BTC", "0.00419071", ""],
+                [
+                    "",
+                    "2026-06-13 20:18:34",
+                    "Spot",
+                    "Buy Crypto With Fiat",
+                    "BTC",
+                    "0.00419071",
+                    "",
+                ],
                 ["", "2026-06-13 21:00:00", "Spot", "Buy Crypto With Fiat", "PLN", "-500", ""],
                 ["", "2026-06-13 21:00:03", "Spot", "Buy Crypto With Fiat", "ETH", "0.05", ""],
             ]
@@ -128,9 +170,25 @@ class ParseBinanceTransactionHistoryTests(SimpleTestCase):
     def test_buying_stablecoin_with_card_is_skipped_as_cash(self):
         buf = _build_workbook(
             [
-                ["", "2021-10-07 16:26:43", "Spot", "Fiat OCBS - Add Fiat and Fees", "PLN", "147.15", ""],
+                [
+                    "",
+                    "2021-10-07 16:26:43",
+                    "Spot",
+                    "Fiat OCBS - Add Fiat and Fees",
+                    "PLN",
+                    "147.15",
+                    "",
+                ],
                 ["", "2021-10-07 16:26:44", "Spot", "Buy Crypto With Card", "PLN", "-147.15", ""],
-                ["", "2021-10-07 16:26:44", "Spot", "Buy Crypto With Card", "USDT", "36.16180626", ""],
+                [
+                    "",
+                    "2021-10-07 16:26:44",
+                    "Spot",
+                    "Buy Crypto With Card",
+                    "USDT",
+                    "36.16180626",
+                    "",
+                ],
             ]
         )
         rows = parse_binance_transaction_history_xlsx(buf)
@@ -170,10 +228,42 @@ class ParseBinanceTransactionHistoryTests(SimpleTestCase):
     def test_spot_trade_multi_fill_aggregates_into_one_row(self):
         buf = _build_workbook(
             [
-                ["", "2021-10-11 21:54:57", "Cross Margin", "Transaction Buy", "BTC", "0.00001", ""],
-                ["", "2021-10-11 21:54:57", "Cross Margin", "Transaction Buy", "BTC", "0.00056", ""],
-                ["", "2021-10-11 21:54:57", "Cross Margin", "Transaction Spend", "USDT", "-0.5754194", ""],
-                ["", "2021-10-11 21:54:57", "Cross Margin", "Transaction Spend", "USDT", "-32.223492", ""],
+                [
+                    "",
+                    "2021-10-11 21:54:57",
+                    "Cross Margin",
+                    "Transaction Buy",
+                    "BTC",
+                    "0.00001",
+                    "",
+                ],
+                [
+                    "",
+                    "2021-10-11 21:54:57",
+                    "Cross Margin",
+                    "Transaction Buy",
+                    "BTC",
+                    "0.00056",
+                    "",
+                ],
+                [
+                    "",
+                    "2021-10-11 21:54:57",
+                    "Cross Margin",
+                    "Transaction Spend",
+                    "USDT",
+                    "-0.5754194",
+                    "",
+                ],
+                [
+                    "",
+                    "2021-10-11 21:54:57",
+                    "Cross Margin",
+                    "Transaction Spend",
+                    "USDT",
+                    "-32.223492",
+                    "",
+                ],
             ]
         )
         rows = parse_binance_transaction_history_xlsx(buf)
@@ -238,7 +328,15 @@ class ParseBinanceTransactionHistoryTests(SimpleTestCase):
     def test_convert_to_stablecoin_is_a_priced_sell(self):
         buf = _build_workbook(
             [
-                ["", "2023-08-05 01:11:00", "Spot", "Binance Convert", "STMX", "-1056.14387376", ""],
+                [
+                    "",
+                    "2023-08-05 01:11:00",
+                    "Spot",
+                    "Binance Convert",
+                    "STMX",
+                    "-1056.14387376",
+                    "",
+                ],
                 ["", "2023-08-05 01:11:00", "Spot", "Binance Convert", "USDT", "7.70985027", ""],
             ]
         )
@@ -271,8 +369,24 @@ class ParseBinanceTransactionHistoryTests(SimpleTestCase):
     def test_non_trade_ledger_operations_stay_skipped(self):
         buf = _build_workbook(
             [
-                ["", "2021-10-08 15:24:29", "Spot", "Small Assets Exchange BNB", "SHIB", "-705.34", ""],
-                ["", "2021-10-08 15:24:29", "Spot", "Small Assets Exchange BNB", "BNB", "0.00003779", ""],
+                [
+                    "",
+                    "2021-10-08 15:24:29",
+                    "Spot",
+                    "Small Assets Exchange BNB",
+                    "SHIB",
+                    "-705.34",
+                    "",
+                ],
+                [
+                    "",
+                    "2021-10-08 15:24:29",
+                    "Spot",
+                    "Small Assets Exchange BNB",
+                    "BNB",
+                    "0.00003779",
+                    "",
+                ],
                 ["", "2021-10-07 19:21:16", "Spot", "Liquid Swap Add/Sell", "USDT", "-13.2302", ""],
                 ["", "2021-10-13 19:13:52", "Cross Margin", "Margin Loan", "USDT", "100", ""],
                 ["", "2022-01-01 00:00:00", "Spot", "BNB Vault Rewards", "BNB", "0.0001", ""],

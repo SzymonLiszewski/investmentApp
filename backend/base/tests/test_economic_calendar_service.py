@@ -1,5 +1,5 @@
 # Tests for economic_calendar_service (get_earnings, get_ipo)
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime
 from decimal import Decimal
 from unittest.mock import Mock
 
@@ -18,7 +18,7 @@ class TestGetEarnings(TestCase):
             event_type=EconomicCalendarEvent.EventType.EARNINGS,
             symbol="AAPL",
             name="Apple Inc.",
-            report_date=datetime.now(timezone.utc).date(),
+            report_date=datetime.now(UTC).date(),
             fiscal_date_ending=None,
             estimate=Decimal("1.50"),
             currency="USD",
@@ -41,9 +41,14 @@ class TestGetEarnings(TestCase):
         fetcher.get_earnings.assert_called_once()
         self.assertEqual(len(result), 1)
         self.assertEqual(
-            EconomicCalendarEvent.objects.filter(event_type=EconomicCalendarEvent.EventType.EARNINGS).count(), 1
+            EconomicCalendarEvent.objects.filter(
+                event_type=EconomicCalendarEvent.EventType.EARNINGS
+            ).count(),
+            1,
         )
-        ev = EconomicCalendarEvent.objects.get(event_type=EconomicCalendarEvent.EventType.EARNINGS, symbol="SYM")
+        ev = EconomicCalendarEvent.objects.get(
+            event_type=EconomicCalendarEvent.EventType.EARNINGS, symbol="SYM"
+        )
         self.assertEqual(ev.name, "Company")
         self.assertEqual(ev.estimate, Decimal("0.25"))
 
@@ -57,7 +62,7 @@ class TestGetIPO(TestCase):
             event_type=EconomicCalendarEvent.EventType.IPO,
             symbol="IPO1",
             name="IPO One",
-            report_date=datetime.now(timezone.utc).date(),
+            report_date=datetime.now(UTC).date(),
         )
         fetcher = Mock()
         result = get_ipo(fetcher)
@@ -76,7 +81,12 @@ class TestGetIPO(TestCase):
         fetcher.get_ipo.assert_called_once()
         self.assertEqual(len(result), 1)
         self.assertEqual(
-            EconomicCalendarEvent.objects.filter(event_type=EconomicCalendarEvent.EventType.IPO).count(), 1
+            EconomicCalendarEvent.objects.filter(
+                event_type=EconomicCalendarEvent.EventType.IPO
+            ).count(),
+            1,
         )
-        ev = EconomicCalendarEvent.objects.get(event_type=EconomicCalendarEvent.EventType.IPO, symbol="TICK")
+        ev = EconomicCalendarEvent.objects.get(
+            event_type=EconomicCalendarEvent.EventType.IPO, symbol="TICK"
+        )
         self.assertEqual(ev.name, "Tick Inc")

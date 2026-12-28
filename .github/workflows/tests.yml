@@ -40,6 +40,15 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked
 
+      - name: Lint and check formatting (ruff)
+        run: |
+          uv run ruff check --output-format=github .
+          uv run ruff format --check .
+
+      - name: Report duplicated code (does not block the PR)
+        continue-on-error: true
+        run: uv run pylint .
+
       - name: Run Django tests
         env:
           DJANGO_SETTINGS_MODULE: backend.settings_test

@@ -11,6 +11,9 @@ Captrivio — a portfolio-tracking app for retail investors. Django REST backend
 ### Backend (run from `backend/`)
 - **Tests:** `DJANGO_SETTINGS_MODULE=backend.settings_test uv run python manage.py test --no-input` — uses in-memory SQLite, no PostgreSQL needed. CI runs the same command with `TEST_DB=postgres` against a PostgreSQL service.
 - **Single test:** `DJANGO_SETTINGS_MODULE=backend.settings_test uv run python manage.py test portfolio.tests.test_calculators` (append `.ClassName.test_method` to narrow further).
+- **Lint & format:** `uv run ruff check --fix .` and `uv run ruff format .` (config in `pyproject.toml`; CI fails on any violation or unformatted file). Functions over the complexity/length/parameter limits should be split; don't add new `# noqa` for them.
+- **Duplicated code:** `uv run pylint .` (reports only blocks of 10+ similar lines; informational in CI).
+- **Ruff hook:** `.claude/hooks/ruff_check.sh` runs when an agent or subagent finishes (configured in `.claude/settings.json`). If ruff finds problems, the agent gets the report and should fix them before ending its work.
 - **Migrations:** `uv run python manage.py makemigrations` / `uv run python manage.py migrate`.
 - **Dev server:** `uv run python manage.py runserver` (requires the env vars in `.env.example`; `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`, and `POSTGRES_*` have **no defaults** and must be set, or use `settings_test`).
 - **Dependencies:** managed by uv in `pyproject.toml` + `uv.lock` (commit both). `uv sync` installs the slim set used by CI and the prod image; `uv sync --extra ml` adds the ML stack. Add packages with `uv add <package>`.
@@ -56,5 +59,5 @@ When adding a new external data source: define an interface in `base/infrastruct
 React Router SPA. `App.jsx` defines routes and wraps the app in `AuthContext` (JWT access+refresh handling). API calls go through `src/api/client.js`; pages in `src/pages/`, reusable UI in `src/components/`. Talks to the backend over REST with JWT bearer tokens.
 
 ## CI / deployment
-- PRs to `main` run `.github/workflows/tests.yml` (backend + frontend tests). Match those commands locally before pushing.
+- PRs to `main` run `.github/workflows/tests.yml` (ruff, backend + frontend tests). Match those commands locally before pushing.
 - Push to `main` runs `.github/workflows/pipeline.yml`: tests → build & push backend/frontend images to GHCR → `docker stack deploy` over SSH (`docker/docker-stack.prod.yaml`). The frontend `:demo` image is built with `VITE_USE_MOCK_DATA_FETCHER=true`.

@@ -1,19 +1,19 @@
 """
 Unit tests for PortfolioSnapshotService.
 """
+
 from datetime import date
 from decimal import Decimal
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pandas as pd
-from django.test import TestCase
 from django.contrib.auth.models import User
+from django.test import TestCase
 
+from base.infrastructure.interfaces.market_data_fetcher import CryptoDataFetcher, StockDataFetcher
 from base.models import Asset, PriceHistory
-from portfolio.models import Transactions
-from portfolio.models import PortfolioSnapshot
+from portfolio.models import PortfolioSnapshot, Transactions
 from portfolio.services.asset_manager import AssetManager
-from base.infrastructure.interfaces.market_data_fetcher import StockDataFetcher, CryptoDataFetcher
 from portfolio.services.portfolio_snapshots import PortfolioSnapshotService
 
 
@@ -77,7 +77,10 @@ class PortfolioSnapshotServiceTests(TestCase):
         }
 
         snapshots = self.service.build_snapshots_for_user(
-            self.user, date(2026, 1, 1), date(2026, 1, 3), currency="USD",
+            self.user,
+            date(2026, 1, 1),
+            date(2026, 1, 3),
+            currency="USD",
         )
 
         self.assertEqual(len(snapshots), 3)
@@ -116,7 +119,10 @@ class PortfolioSnapshotServiceTests(TestCase):
         }
 
         snapshots = self.service.build_snapshots_for_user(
-            self.user, date(2026, 1, 1), date(2026, 1, 3), currency="USD",
+            self.user,
+            date(2026, 1, 1),
+            date(2026, 1, 3),
+            currency="USD",
         )
 
         self.assertEqual(len(snapshots), 3)
@@ -140,7 +146,10 @@ class PortfolioSnapshotServiceTests(TestCase):
         )
 
         snapshots = self.service.build_snapshots_for_user(
-            self.user, date(2026, 1, 1), date(2026, 1, 2), currency="PLN",
+            self.user,
+            date(2026, 1, 1),
+            date(2026, 1, 2),
+            currency="PLN",
         )
 
         self.assertEqual(len(snapshots), 2)
@@ -175,7 +184,10 @@ class PortfolioSnapshotServiceTests(TestCase):
         }
 
         snapshots = self.service.build_snapshots_for_user(
-            self.user, date(2026, 1, 1), date(2026, 1, 1), currency="USD",
+            self.user,
+            date(2026, 1, 1),
+            date(2026, 1, 1),
+            currency="USD",
         )
 
         # Verify crypto fetcher was called with DB-format symbol
@@ -222,7 +234,10 @@ class PortfolioSnapshotServiceTests(TestCase):
         }
 
         snapshots = self.service.build_snapshots_for_user(
-            self.user, date(2026, 1, 1), date(2026, 1, 1), currency="USD",
+            self.user,
+            date(2026, 1, 1),
+            date(2026, 1, 1),
+            currency="USD",
         )
 
         # Stock fetcher called with ['AAPL']
@@ -246,7 +261,9 @@ class PortfolioSnapshotServiceTests(TestCase):
         other_user = User.objects.create_user("other", "other@test.com", "pass")
 
         snapshots = self.service.build_snapshots_for_user(
-            other_user, date(2026, 1, 1), date(2026, 1, 3),
+            other_user,
+            date(2026, 1, 1),
+            date(2026, 1, 3),
         )
 
         self.assertEqual(len(snapshots), 0)
@@ -267,7 +284,10 @@ class PortfolioSnapshotServiceTests(TestCase):
         }
 
         self.service.build_snapshots_for_user(
-            self.user, date(2026, 1, 1), date(2026, 1, 1), currency="USD",
+            self.user,
+            date(2026, 1, 1),
+            date(2026, 1, 1),
+            currency="USD",
         )
 
         # Change price and rebuild. Clear cached prices so repository refetches
@@ -278,16 +298,23 @@ class PortfolioSnapshotServiceTests(TestCase):
         }
 
         self.service.build_snapshots_for_user(
-            self.user, date(2026, 1, 1), date(2026, 1, 1), currency="USD",
+            self.user,
+            date(2026, 1, 1),
+            date(2026, 1, 1),
+            currency="USD",
         )
 
         count = PortfolioSnapshot.objects.filter(
-            user=self.user, date=date(2026, 1, 1), currency="USD",
+            user=self.user,
+            date=date(2026, 1, 1),
+            currency="USD",
         ).count()
         self.assertEqual(count, 1)
 
         snap = PortfolioSnapshot.objects.get(
-            user=self.user, date=date(2026, 1, 1), currency="USD",
+            user=self.user,
+            date=date(2026, 1, 1),
+            currency="USD",
         )
         self.assertAlmostEqual(float(snap.total_value), 2000.0, places=2)
 
@@ -324,10 +351,14 @@ class PortfolioSnapshotCurrencyConversionTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user("testuser", "test@test.com", "pass")
         self.stock_us = Asset.objects.create(
-            symbol="AAPL", name="Apple Inc.", asset_type="stocks",
+            symbol="AAPL",
+            name="Apple Inc.",
+            asset_type="stocks",
         )
         self.stock_wa = Asset.objects.create(
-            symbol="CDR.WA", name="CD Projekt", asset_type="stocks",
+            symbol="CDR.WA",
+            name="CD Projekt",
+            asset_type="stocks",
         )
         self.bond = Asset.objects.create(
             name="Bond EDO1234",
@@ -356,13 +387,16 @@ class PortfolioSnapshotCurrencyConversionTests(TestCase):
     def test_us_stock_converted_to_pln(self):
         """US stock snapshot in PLN converts from USD."""
         mock_converter = Mock()
-        mock_converter.convert.return_value = Decimal('6000')  # 1500 USD → 6000 PLN
+        mock_converter.convert.return_value = Decimal("6000")  # 1500 USD → 6000 PLN
 
-        service = self._make_service('PLN', mock_converter)
+        service = self._make_service("PLN", mock_converter)
 
         Transactions.objects.create(
-            owner=self.user, product=self.stock_us,
-            transactionType="B", quantity=10, price=150.0,
+            owner=self.user,
+            product=self.stock_us,
+            transactionType="B",
+            quantity=10,
+            price=150.0,
             date=date(2026, 1, 1),
         )
         self.mock_stock_fetcher.get_historical_prices.return_value = {
@@ -370,23 +404,31 @@ class PortfolioSnapshotCurrencyConversionTests(TestCase):
         }
 
         snapshots = service.build_snapshots_for_user(
-            self.user, date(2026, 1, 1), date(2026, 1, 1), currency="PLN",
+            self.user,
+            date(2026, 1, 1),
+            date(2026, 1, 1),
+            currency="PLN",
         )
 
         self.assertEqual(len(snapshots), 1)
         self.assertAlmostEqual(float(snapshots[0].total_value), 6000.0, places=2)
         mock_converter.convert.assert_called_with(
-            Decimal('1500'), 'USD', 'PLN',
+            Decimal("1500"),
+            "USD",
+            "PLN",
         )
 
     def test_wa_stock_no_conversion_in_pln(self):
         """Warsaw stock snapshot in PLN — no conversion needed."""
         mock_converter = Mock()
-        service = self._make_service('PLN', mock_converter)
+        service = self._make_service("PLN", mock_converter)
 
         Transactions.objects.create(
-            owner=self.user, product=self.stock_wa,
-            transactionType="B", quantity=5, price=200.0,
+            owner=self.user,
+            product=self.stock_wa,
+            transactionType="B",
+            quantity=5,
+            price=200.0,
             date=date(2026, 1, 1),
         )
         self.mock_stock_fetcher.get_historical_prices.return_value = {
@@ -394,7 +436,10 @@ class PortfolioSnapshotCurrencyConversionTests(TestCase):
         }
 
         snapshots = service.build_snapshots_for_user(
-            self.user, date(2026, 1, 1), date(2026, 1, 1), currency="PLN",
+            self.user,
+            date(2026, 1, 1),
+            date(2026, 1, 1),
+            currency="PLN",
         )
 
         self.assertEqual(len(snapshots), 1)
@@ -404,18 +449,24 @@ class PortfolioSnapshotCurrencyConversionTests(TestCase):
     def test_bond_converted_to_usd(self):
         """Bond snapshot in USD converts from PLN."""
         mock_converter = Mock()
-        mock_converter.convert.return_value = Decimal('125')  # 500 PLN → 125 USD
+        mock_converter.convert.return_value = Decimal("125")  # 500 PLN → 125 USD
 
-        service = self._make_service('USD', mock_converter)
+        service = self._make_service("USD", mock_converter)
 
         Transactions.objects.create(
-            owner=self.user, product=self.bond,
-            transactionType="B", quantity=5, price=100.0,
+            owner=self.user,
+            product=self.bond,
+            transactionType="B",
+            quantity=5,
+            price=100.0,
             date=date(2026, 1, 1),
         )
 
         snapshots = service.build_snapshots_for_user(
-            self.user, date(2026, 1, 1), date(2026, 1, 1), currency="USD",
+            self.user,
+            date(2026, 1, 1),
+            date(2026, 1, 1),
+            currency="USD",
         )
 
         self.assertEqual(len(snapshots), 1)
@@ -424,36 +475,45 @@ class PortfolioSnapshotCurrencyConversionTests(TestCase):
         self.assertGreaterEqual(mock_converter.convert.call_count, 1)
         calls = mock_converter.convert.call_args_list
         pln_to_usd_500 = [
-            c for c in calls
-            if c[0][1] == 'PLN' and c[0][2] == 'USD' and float(c[0][0]) == 500.0
+            c for c in calls if c[0][1] == "PLN" and c[0][2] == "USD" and float(c[0][0]) == 500.0
         ]
         self.assertTrue(pln_to_usd_500, f"Expected convert(500, 'PLN', 'USD') in {calls}")
 
     def test_mixed_portfolio_conversion(self):
         """US stock + WA stock + bond with target PLN."""
+
         def mock_convert(amount, from_cur, to_cur):
-            if from_cur == 'USD' and to_cur == 'PLN':
-                return amount * Decimal('4')
+            if from_cur == "USD" and to_cur == "PLN":
+                return amount * Decimal("4")
             return amount
 
         mock_converter = Mock()
         mock_converter.convert.side_effect = mock_convert
 
-        service = self._make_service('PLN', mock_converter)
+        service = self._make_service("PLN", mock_converter)
 
         Transactions.objects.create(
-            owner=self.user, product=self.stock_us,
-            transactionType="B", quantity=10, price=150.0,
+            owner=self.user,
+            product=self.stock_us,
+            transactionType="B",
+            quantity=10,
+            price=150.0,
             date=date(2026, 1, 1),
         )
         Transactions.objects.create(
-            owner=self.user, product=self.stock_wa,
-            transactionType="B", quantity=5, price=200.0,
+            owner=self.user,
+            product=self.stock_wa,
+            transactionType="B",
+            quantity=5,
+            price=200.0,
             date=date(2026, 1, 1),
         )
         Transactions.objects.create(
-            owner=self.user, product=self.bond,
-            transactionType="B", quantity=3, price=100.0,
+            owner=self.user,
+            product=self.bond,
+            transactionType="B",
+            quantity=3,
+            price=100.0,
             date=date(2026, 1, 1),
         )
 
@@ -463,7 +523,10 @@ class PortfolioSnapshotCurrencyConversionTests(TestCase):
         }
 
         snapshots = service.build_snapshots_for_user(
-            self.user, date(2026, 1, 1), date(2026, 1, 1), currency="PLN",
+            self.user,
+            date(2026, 1, 1),
+            date(2026, 1, 1),
+            currency="PLN",
         )
 
         # AAPL: 10×150 = 1500 USD → 6000 PLN

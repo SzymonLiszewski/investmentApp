@@ -1,5 +1,5 @@
-from rest_framework.permissions import IsAuthenticated
 from rest_framework import generics
+from rest_framework.permissions import IsAuthenticated
 
 from ..models import Transactions
 from ..serializers import TransactionSerializer
@@ -15,6 +15,4 @@ class CreateTransaction(generics.ListCreateAPIView):
         return Transactions.objects.filter(owner=user)
 
     def perform_create(self, serializer):
-        serializer.instance = create_transaction(
-            self.request.user, serializer.validated_data
-        )
+        serializer.instance = create_transaction(self.request.user, serializer.validated_data)

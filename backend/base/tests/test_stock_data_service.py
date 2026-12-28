@@ -1,5 +1,5 @@
 # Tests for get_stock_data (stock_data_service)
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock
 
 from django.test import TestCase
@@ -52,7 +52,7 @@ class TestGetStockData(TestCase):
             data=old_data,
         )
         StockDataCache.objects.filter(symbol=symbol, data_type=data_type).update(
-            updated_at=datetime.now(timezone.utc) - timedelta(minutes=30)
+            updated_at=datetime.now(UTC) - timedelta(minutes=30)
         )
         new_data = {"rsi": 55, "macd": 0.1}
         fetcher = Mock()

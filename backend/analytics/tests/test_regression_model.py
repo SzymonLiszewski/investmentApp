@@ -4,7 +4,6 @@ import tempfile
 from unittest.mock import patch
 
 import joblib
-
 from django.test import TestCase, override_settings
 
 from analytics.services import regression_model

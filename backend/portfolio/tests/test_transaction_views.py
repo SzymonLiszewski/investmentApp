@@ -1,6 +1,7 @@
 """
 Tests for the paths that create transactions: the POST endpoint and the demo seed.
 """
+
 from decimal import Decimal
 from io import StringIO
 from unittest.mock import patch
@@ -25,14 +26,18 @@ class CreateTransactionViewTests(APITestCase):
     def test_post_saves_transaction_and_position(self, _snapshots):
         self.client.force_authenticate(self.user)
 
-        response = self.client.post(reverse("transactions"), {
-            "symbol": "TEST.WA",
-            "asset_type": "stocks",
-            "transactionType": "B",
-            "quantity": "2",
-            "price": "10",
-            "date": "2026-01-15",
-        }, format="json")
+        response = self.client.post(
+            reverse("transactions"),
+            {
+                "symbol": "TEST.WA",
+                "asset_type": "stocks",
+                "transactionType": "B",
+                "quantity": "2",
+                "price": "10",
+                "date": "2026-01-15",
+            },
+            format="json",
+        )
 
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["product"], self.asset.id)
@@ -40,19 +45,21 @@ class CreateTransactionViewTests(APITestCase):
         self.assertEqual(UserAsset.objects.get().quantity, Decimal("2"))
 
     def test_post_oversell_returns_400_and_changes_nothing(self):
-        UserAsset.objects.create(
-            owner=self.user, ownedAsset=self.asset, quantity=Decimal("1")
-        )
+        UserAsset.objects.create(owner=self.user, ownedAsset=self.asset, quantity=Decimal("1"))
         self.client.force_authenticate(self.user)
 
-        response = self.client.post(reverse("transactions"), {
-            "symbol": "TEST.WA",
-            "asset_type": "stocks",
-            "transactionType": "S",
-            "quantity": "2",
-            "price": "10",
-            "date": "2026-01-15",
-        }, format="json")
+        response = self.client.post(
+            reverse("transactions"),
+            {
+                "symbol": "TEST.WA",
+                "asset_type": "stocks",
+                "transactionType": "S",
+                "quantity": "2",
+                "price": "10",
+                "date": "2026-01-15",
+            },
+            format="json",
+        )
 
         self.assertEqual(response.status_code, 400)
         self.assertIn("quantity", response.data)

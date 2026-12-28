@@ -4,6 +4,7 @@ Django settings for running the app under Playwright e2e tests.
 File-based SQLite and mock data fetchers (no external API keys
 needed, deterministic responses).
 """
+
 import os
 import tempfile
 
@@ -19,7 +20,7 @@ os.environ.setdefault("USE_MOCK_DATA_FETCHER", "true")
 # The e2e assertions expect the same price on every day
 os.environ.setdefault("MOCK_PRICE_VOLATILITY", "0")
 
-from .settings import *  
+from .settings import *
 
 DATABASES = {
     "default": {

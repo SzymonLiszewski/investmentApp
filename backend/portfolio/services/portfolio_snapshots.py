@@ -5,25 +5,25 @@ Snapshots are calculated by reconstructing positions from transactions,
 fetching historical prices via ``PriceRepository`` (which uses data fetchers
 internally and persists to DB), and valuing the positions via ``AssetManager.value_positions``.
 """
+
 import logging
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Dict, List, Optional
 
 import pandas as pd
 from django.contrib.auth.models import User
 
-from portfolio.models import PortfolioSnapshot
-from portfolio.models import Transactions
-from .asset_manager import AssetManager
-from base.infrastructure.interfaces.market_data_fetcher import CryptoDataFetcher, StockDataFetcher
 from base.infrastructure.db import PriceRepository
-from base.services import get_default_stock_fetcher, get_default_crypto_fetcher
+from base.infrastructure.interfaces.market_data_fetcher import CryptoDataFetcher, StockDataFetcher
+from base.services import get_default_crypto_fetcher, get_default_stock_fetcher
+from portfolio.models import PortfolioSnapshot, Transactions
+
+from .asset_manager import AssetManager
 
 logger = logging.getLogger(__name__)
 
 
-def _price_dict_to_series(prices: Dict[date, Decimal]) -> pd.Series:
+def _price_dict_to_series(prices: dict[date, Decimal]) -> pd.Series:
     """Convert Dict[date, Decimal] from PriceRepository to pd.Series for _get_price_at_date."""
     if not prices:
         return pd.Series(dtype=float)
@@ -38,16 +38,18 @@ class PortfolioSnapshotService:
     def __init__(
         self,
         currency: str = "PLN",
-        stock_data_fetcher: Optional[StockDataFetcher] = None,
-        crypto_data_fetcher: Optional[CryptoDataFetcher] = None,
-        asset_manager: Optional[AssetManager] = None,
-        price_repository: Optional[PriceRepository] = None,
+        stock_data_fetcher: StockDataFetcher | None = None,
+        crypto_data_fetcher: CryptoDataFetcher | None = None,
+        asset_manager: AssetManager | None = None,
+        price_repository: PriceRepository | None = None,
     ):
         self.currency = currency
         self.stock_data_fetcher = stock_data_fetcher or get_default_stock_fetcher()
         self.crypto_data_fetcher = crypto_data_fetcher or get_default_crypto_fetcher()
         self.asset_manager = asset_manager or AssetManager(default_currency=currency)
-        self.price_repository = price_repository if price_repository is not None else PriceRepository()
+        self.price_repository = (
+            price_repository if price_repository is not None else PriceRepository()
+        )
 
     # ------------------------------------------------------------------
     # Public API
@@ -58,8 +60,8 @@ class PortfolioSnapshotService:
         user: User,
         start_date: date,
         end_date: date,
-        currency: Optional[str] = None,
-    ) -> List[PortfolioSnapshot]:
+        currency: str | None = None,
+    ) -> list[PortfolioSnapshot]:
         """
         Build daily snapshots for *user* from *start_date* to *end_date*.
 
@@ -89,7 +91,7 @@ class PortfolioSnapshotService:
         total_invested = Decimal("0")
         tx_index = 0
 
-        snapshots: List[PortfolioSnapshot] = []
+        snapshots: list[PortfolioSnapshot] = []
         current = start_date
         while current <= end_date:
             # Include any transactions on or before this day in total_invested
@@ -112,13 +114,15 @@ class PortfolioSnapshotService:
         return snapshots
 
     @staticmethod
-    def _symbols_of_type(transactions: list, asset_type: str) -> List[str]:
+    def _symbols_of_type(transactions: list, asset_type: str) -> list[str]:
         """Distinct symbols of one asset type, in order of first appearance."""
-        return list(dict.fromkeys(
-            tx.product.symbol
-            for tx in transactions
-            if tx.product.symbol and tx.product.asset_type == asset_type
-        ))
+        return list(
+            dict.fromkeys(
+                tx.product.symbol
+                for tx in transactions
+                if tx.product.symbol and tx.product.asset_type == asset_type
+            )
+        )
 
     def _cash_flow(self, tx: Transactions, currency: str) -> Decimal:
         """Money a transaction put in (BUY) or took out (SELL), in *currency*."""
@@ -135,11 +139,12 @@ class PortfolioSnapshotService:
     def _value_on(
         self,
         transactions: list,
-        prices: Dict[str, pd.Series],
+        prices: dict[str, pd.Series],
         day: date,
         currency: str,
     ) -> Decimal:
         """Value of the positions held on *day*, at that day's prices."""
+
         def get_price(symbol):
             return self._get_price_at_date(prices.get(symbol), day)
 
@@ -156,27 +161,33 @@ class PortfolioSnapshotService:
 
     def _fetch_historical_prices(
         self,
-        stock_symbols: List[str],
-        crypto_symbols: List[str],
+        stock_symbols: list[str],
+        crypto_symbols: list[str],
         start_date: date,
         end_date: date,
-    ) -> Dict[str, pd.Series]:
+    ) -> dict[str, pd.Series]:
         """
         Fetch historical prices via PriceRepository (DB + fetcher fallback).
         Returns a dict symbol -> pd.Series (date index, close prices) for use with _get_price_at_date.
         """
-        result: Dict[str, pd.Series] = {}
+        result: dict[str, pd.Series] = {}
         repo = self.price_repository
 
         for symbol in stock_symbols:
             prices = repo.get_price_history(
-                symbol, start_date, end_date, self.stock_data_fetcher,
+                symbol,
+                start_date,
+                end_date,
+                self.stock_data_fetcher,
             )
             result[symbol] = _price_dict_to_series(prices)
 
         for symbol in crypto_symbols:
             prices = repo.get_price_history(
-                symbol, start_date, end_date, self.crypto_data_fetcher,
+                symbol,
+                start_date,
+                end_date,
+                self.crypto_data_fetcher,
             )
             result[symbol] = _price_dict_to_series(prices)
 
@@ -190,7 +201,7 @@ class PortfolioSnapshotService:
     def _reconstruct_positions(
         transactions: list,
         target_date: date,
-    ) -> List[Dict]:
+    ) -> list[dict]:
         """
         Reconstruct portfolio positions at *target_date* from the
         transaction history.
@@ -204,14 +215,14 @@ class PortfolioSnapshotService:
         that asset (needed for bond interest-accrual calculations).
         """
         # product_id → [asset, qty, purchase_date]
-        positions: Dict[int, list] = {}
+        positions: dict[int, list] = {}
 
         for tx in transactions:
             if tx.date > target_date:
                 break
             pid = tx.product_id
             if pid not in positions:
-                positions[pid] = [tx.product, Decimal('0'), None]
+                positions[pid] = [tx.product, Decimal("0"), None]
 
             if tx.transactionType == "B":
                 positions[pid][1] += tx.quantity
@@ -232,9 +243,9 @@ class PortfolioSnapshotService:
 
     @staticmethod
     def _get_price_at_date(
-        price_series: Optional[pd.Series],
+        price_series: pd.Series | None,
         target_date: date,
-    ) -> Optional[float]:
+    ) -> float | None:
         """Return the Close price on *target_date* or the most recent earlier price."""
         if price_series is None or price_series.empty:
             return None

@@ -1,17 +1,17 @@
 """
 Shared utilities for the portfolio app.
 """
-from datetime import date, datetime
-from typing import Optional, Tuple
 
-DATE_FORMAT = '%Y-%m-%d'
+from datetime import date, datetime
+
+DATE_FORMAT = "%Y-%m-%d"
 
 
 def parse_date(
-    value: Optional[str],
+    value: str | None,
     default: date,
-    param_name: str = 'date',
-) -> Tuple[date, Optional[str]]:
+    param_name: str = "date",
+) -> tuple[date, str | None]:
     """
     Parse a single date from string (YYYY-MM-DD).
     Returns (date, error_message). If value is missing or empty, returns (default, None).
@@ -22,4 +22,4 @@ def parse_date(
     try:
         return datetime.strptime(value.strip(), DATE_FORMAT).date(), None
     except ValueError:
-        return default, f'Invalid {param_name} format. Use YYYY-MM-DD'
+        return default, f"Invalid {param_name} format. Use YYYY-MM-DD"

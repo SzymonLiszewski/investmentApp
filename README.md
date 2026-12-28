@@ -95,6 +95,18 @@ Also starts `redis` + `celery-worker` + `celery-beat` for background jobs - nigh
 
 8. Open in browser: http://localhost:5173
 
+#### Linting (backend)
+
+CI rejects code that fails either of the ruff checks. From `backend/`:
+
+```bash
+uv run ruff check --fix .   # lint and apply safe fixes
+uv run ruff format .        # format
+uv run pylint .             # report duplicated code (informational)
+```
+
+To keep the bulk formatting commit out of `git blame`, run once: `git config blame.ignoreRevsFile .git-blame-ignore-revs`
+
 ### Production (Docker Swarm + CI/CD)
 
 The hosted demo (https://captrivio.com) runs on `docker/docker-stack.prod.yaml`, a Docker Swarm stack: `db`, `backend`, `redis` + `celery-worker` + `celery-beat` (nightly forecast-model retraining), `frontend`, `caddy` (reverse proxy, automatic HTTPS), plus the monitoring services below. Secrets (DB password, Django secret key, API keys, Grafana admin password) are Swarm secrets rather than plain env vars.

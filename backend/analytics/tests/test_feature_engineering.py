@@ -1,6 +1,5 @@
 import numpy as np
 import pandas as pd
-
 from django.test import SimpleTestCase
 
 from analytics.services.feature_engineering import (

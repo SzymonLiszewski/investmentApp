@@ -3,6 +3,7 @@ Django settings for running tests: SQLite in memory (no PostgreSQL required).
 Set TEST_DB=postgres (as CI does) to use the PostgreSQL from POSTGRES_* instead.
 Sets required env vars to test defaults before importing main settings.
 """
+
 import os
 import tempfile
 

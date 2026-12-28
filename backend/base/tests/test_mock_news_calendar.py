@@ -4,15 +4,17 @@ from datetime import datetime
 
 from django.test import TestCase, override_settings
 
-from base.infrastructure.db.economic_calendar_event_repository import EconomicCalendarEventRepository
+from base.infrastructure.db.economic_calendar_event_repository import (
+    EconomicCalendarEventRepository,
+)
 from base.infrastructure.providers.mock_fetchers import (
-    MockNewsFetcher,
     MockEconomicCalendarFetcher,
+    MockNewsFetcher,
 )
 from base.models import EconomicCalendarEvent
 from base.services import (
-    get_default_news_fetchers,
     get_default_economic_calendar_fetcher,
+    get_default_news_fetchers,
 )
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -73,6 +75,4 @@ class TestFactoryWiring(TestCase):
 
     @override_settings(USE_MOCK_DATA_FETCHER=True)
     def test_calendar_factory_returns_mock(self):
-        self.assertIsInstance(
-            get_default_economic_calendar_fetcher(), MockEconomicCalendarFetcher
-        )
+        self.assertIsInstance(get_default_economic_calendar_fetcher(), MockEconomicCalendarFetcher)

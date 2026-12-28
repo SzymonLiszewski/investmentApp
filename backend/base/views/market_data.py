@@ -1,31 +1,31 @@
 from datetime import date, datetime, timedelta
 
-from rest_framework.response import Response
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
 
-from base.infrastructure.db import PriceRepository, AssetRepository
+from base.infrastructure.db import AssetRepository, PriceRepository
 from base.services import get_default_stock_fetcher
 from base.services.stock_data_service import get_stock_data
 
 
-@api_view(['GET'])
+@api_view(["GET"])
 @permission_classes([AllowAny])
 def stockDataView(request, ticker):
-    end_date_str = request.GET.get('end')
-    start_date_str = request.GET.get('start')
+    end_date_str = request.GET.get("end")
+    start_date_str = request.GET.get("start")
     end_date = date.today()
     if end_date_str:
         try:
-            end_date = datetime.strptime(end_date_str, '%Y-%m-%d').date()
+            end_date = datetime.strptime(end_date_str, "%Y-%m-%d").date()
         except ValueError:
-            return Response({'error': 'Invalid end date. Use YYYY-MM-DD'}, status=400)
+            return Response({"error": "Invalid end date. Use YYYY-MM-DD"}, status=400)
     start_date = end_date - timedelta(days=365)
     if start_date_str:
         try:
-            start_date = datetime.strptime(start_date_str, '%Y-%m-%d').date()
+            start_date = datetime.strptime(start_date_str, "%Y-%m-%d").date()
         except ValueError:
-            return Response({'error': 'Invalid start date. Use YYYY-MM-DD'}, status=400)
+            return Response({"error": "Invalid start date. Use YYYY-MM-DD"}, status=400)
     repo = PriceRepository()
     fetcher = get_default_stock_fetcher()
     prices = repo.get_price_history(ticker, start_date, end_date, fetcher)
@@ -33,7 +33,7 @@ def stockDataView(request, ticker):
     return Response(data)
 
 
-@api_view(['GET'])
+@api_view(["GET"])
 @permission_classes([AllowAny])
 def basicInfoView(request, ticker):
     repo = AssetRepository()
@@ -42,7 +42,7 @@ def basicInfoView(request, ticker):
     return Response(data)
 
 
-@api_view(['GET'])
+@api_view(["GET"])
 @permission_classes([AllowAny])
 def fundamentalAnalysisView(request, ticker):
     fetcher = get_default_stock_fetcher()
@@ -50,7 +50,7 @@ def fundamentalAnalysisView(request, ticker):
     return Response(data)
 
 
-@api_view(['GET'])
+@api_view(["GET"])
 @permission_classes([AllowAny])
 def technicalAnalysisView(request, ticker):
     fetcher = get_default_stock_fetcher()

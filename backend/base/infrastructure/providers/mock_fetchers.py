@@ -3,20 +3,22 @@ Mock implementations of data fetchers for local development and tests.
 No external API calls; returns deterministic data based on symbol and date.
 Enable via USE_MOCK_DATA_FETCHER=true in environment (see backend.settings).
 """
+
 import random
+from collections.abc import Callable
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any
 
 import pandas as pd
 
+from base.infrastructure.interfaces.economic_calendar import EconomicCalendarFetcher
 from base.infrastructure.interfaces.market_data_fetcher import (
-    StockDataFetcher,
     CryptoDataFetcher,
     FXDataFetcher,
+    StockDataFetcher,
 )
 from base.infrastructure.interfaces.news_fetcher import NewsFetcher
-from base.infrastructure.interfaces.economic_calendar import EconomicCalendarFetcher
 
 
 def _mock_price_for_symbol(symbol: str) -> Decimal:
@@ -26,7 +28,7 @@ def _mock_price_for_symbol(symbol: str) -> Decimal:
 
 
 # (symbol, day) -> the last stored (date, close) before that day, or None
-LastClose = Callable[[str, date], Optional[Tuple[date, Decimal]]]
+LastClose = Callable[[str, date], tuple[date, Decimal] | None]
 
 DEFAULT_VOLATILITY = 0.02
 
@@ -38,7 +40,7 @@ class _RandomWalk:
     the date, so repeated or split requests give the same prices.
     """
 
-    def __init__(self, last_close: Optional[LastClose], volatility: float):
+    def __init__(self, last_close: LastClose | None, volatility: float):
         self._last_close = last_close
         self._volatility = volatility
 
@@ -92,15 +94,15 @@ class MockStockDataFetcher(StockDataFetcher):
 
     def __init__(
         self,
-        last_close: Optional[LastClose] = None,
+        last_close: LastClose | None = None,
         volatility: float = DEFAULT_VOLATILITY,
     ):
         self._walk = _RandomWalk(last_close, volatility)
 
-    def get_current_price(self, symbol: str) -> Optional[Decimal]:
+    def get_current_price(self, symbol: str) -> Decimal | None:
         return self._walk.current(symbol, symbol, "B")
 
-    def get_stock_info(self, symbol: str) -> Optional[Dict[str, Any]]:
+    def get_stock_info(self, symbol: str) -> dict[str, Any] | None:
         price = self.get_current_price(symbol)
         return {
             "symbol": symbol,
@@ -112,16 +114,16 @@ class MockStockDataFetcher(StockDataFetcher):
             "industry": "Software",
         }
 
-    def get_currency(self, symbol: str) -> Optional[str]:
+    def get_currency(self, symbol: str) -> str | None:
         return "USD"
 
     def get_historical_prices(
         self,
-        symbols: List[str],
+        symbols: list[str],
         start_date: date,
         end_date: date,
-    ) -> Dict[str, pd.Series]:
-        result: Dict[str, pd.Series] = {}
+    ) -> dict[str, pd.Series]:
+        result: dict[str, pd.Series] = {}
         for sym in symbols:
             result[sym] = self._walk.series(sym, sym, start_date, end_date, "B")
         return result
@@ -176,29 +178,29 @@ class MockCryptoDataFetcher(CryptoDataFetcher):
 
     def __init__(
         self,
-        last_close: Optional[LastClose] = None,
+        last_close: LastClose | None = None,
         volatility: float = DEFAULT_VOLATILITY,
     ):
         self._walk = _RandomWalk(last_close, volatility)
 
-    def get_current_price(self, symbol: str) -> Optional[Decimal]:
+    def get_current_price(self, symbol: str) -> Decimal | None:
         # Normalize BTC, ETH etc. to consistent mock price
         base = symbol.split("-")[0] if "-" in symbol else symbol
         # Crypto trades every day, weekends included
         return self._walk.current(symbol, base, "D")
 
-    def get_currency(self, symbol: str) -> Optional[str]:
+    def get_currency(self, symbol: str) -> str | None:
         if "-" in symbol:
             return symbol.split("-")[-1].upper()
         return "USD"
 
     def get_historical_prices(
         self,
-        symbols: List[str],
+        symbols: list[str],
         start_date: date,
         end_date: date,
-    ) -> Dict[str, pd.Series]:
-        result: Dict[str, pd.Series] = {}
+    ) -> dict[str, pd.Series]:
+        result: dict[str, pd.Series] = {}
         for sym in symbols:
             base = sym.split("-")[0] if "-" in sym else sym
             # Return keyed by original symbol so callers (e.g. PriceRepository) get expected key
@@ -218,13 +220,13 @@ class MockFXDataFetcher(FXDataFetcher):
         to_currency: str,
         start_date: date,
         end_date: date,
-    ) -> Optional[pd.Series]:
+    ) -> pd.Series | None:
         rate = float(_mock_fx_rate(from_currency, to_currency))
         dates = pd.date_range(start=start_date, end=end_date, freq="B")
         values = [rate] * len(dates)
         return pd.Series(values, index=pd.DatetimeIndex(dates))
 
-    def get_current_rate(self, from_currency: str, to_currency: str) -> Optional[Decimal]:
+    def get_current_rate(self, from_currency: str, to_currency: str) -> Decimal | None:
         return _mock_fx_rate(from_currency, to_currency)
 
 
@@ -250,22 +252,24 @@ class MockNewsFetcher(NewsFetcher):
         "{q} unveils product roadmap",
     ]
 
-    def get_news(self, query: str, count: int = 5) -> List[Dict]:
+    def get_news(self, query: str, count: int = 5) -> list[dict]:
         query = (query or "MARKET").strip() or "MARKET"
         rng = random.Random(_seed_from_text(query))
         headlines = self._HEADLINES[:]
         rng.shuffle(headlines)
-        news: List[Dict] = []
+        news: list[dict] = []
         for i in range(max(0, count)):
             headline = headlines[i % len(headlines)].format(q=query.upper())
-            news.append({
-                "title": headline,
-                "link": f"https://example.com/news/{query.upper()}/{i}",
-                "summary": (
-                    f"{query.upper()} — {headline}. This is sample demo content "
-                    f"generated offline for development; no live data is used."
-                ),
-            })
+            news.append(
+                {
+                    "title": headline,
+                    "link": f"https://example.com/news/{query.upper()}/{i}",
+                    "summary": (
+                        f"{query.upper()} — {headline}. This is sample demo content "
+                        f"generated offline for development; no live data is used."
+                    ),
+                }
+            )
         return news
 
 
@@ -289,41 +293,45 @@ class MockEconomicCalendarFetcher(EconomicCalendarFetcher):
         ("INTC", "Intel Corporation"),
     ]
 
-    def get_earnings(self) -> List:
+    def get_earnings(self) -> list:
         """Return 6-column rows: [symbol, name, reportDate, fiscalDateEnding, estimate, currency]."""
         today = date.today()
-        rows: List[list] = []
+        rows: list[list] = []
         for i, (symbol, name) in enumerate(self._ROSTER):
             rng = random.Random(_seed_from_text(symbol) + today.toordinal())
             report = today + timedelta(days=(i * 3) - 14)  # spread -14..+13 days
             fiscal = report - timedelta(days=30)
             estimate = round(rng.uniform(0.2, 4.5), 2)
-            rows.append([
-                symbol,
-                name,
-                report.strftime("%Y-%m-%d"),
-                fiscal.strftime("%Y-%m-%d"),
-                str(estimate),
-                "USD",
-            ])
+            rows.append(
+                [
+                    symbol,
+                    name,
+                    report.strftime("%Y-%m-%d"),
+                    fiscal.strftime("%Y-%m-%d"),
+                    str(estimate),
+                    "USD",
+                ]
+            )
         return rows
 
-    def get_ipo(self) -> List:
+    def get_ipo(self) -> list:
         """Return 7-column rows: [symbol, name, ipoDate, priceRangeLow, priceRangeHigh, currency, exchange]."""
         today = date.today()
-        rows: List[list] = []
+        rows: list[list] = []
         for i, (symbol, name) in enumerate(self._ROSTER):
             rng = random.Random(_seed_from_text(symbol) + today.toordinal() + 7)
             ipo_date = today + timedelta(days=(i * 4) - 10)  # spread -10..+26 days
             low = round(rng.uniform(8.0, 30.0), 2)
             high = round(low + rng.uniform(2.0, 10.0), 2)
-            rows.append([
-                f"{symbol}-IPO",
-                name,
-                ipo_date.strftime("%Y-%m-%d"),
-                str(low),
-                str(high),
-                "USD",
-                "NASDAQ",
-            ])
+            rows.append(
+                [
+                    f"{symbol}-IPO",
+                    name,
+                    ipo_date.strftime("%Y-%m-%d"),
+                    str(low),
+                    str(high),
+                    "USD",
+                    "NASDAQ",
+                ]
+            )
         return rows

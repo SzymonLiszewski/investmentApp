@@ -1,13 +1,13 @@
 """
 Seed database with sample economic calendar events (earnings and IPO) for development/testing.
 """
+
 from datetime import date, timedelta
 from decimal import Decimal
 
 from django.core.management.base import BaseCommand
 
 from base.models import EconomicCalendarEvent
-
 
 # Sample earnings: (symbol, name, estimate, currency, days_from_today for report_date)
 SAMPLE_EARNINGS = [

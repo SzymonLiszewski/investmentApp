@@ -3,6 +3,7 @@ Parse XTB multi-sheet XLSX exports: ``Cash Operations`` worksheet to normalized 
 
 The worksheet has leading metadata rows; the parser locates the column header row automatically.
 """
+
 from __future__ import annotations
 
 import logging
@@ -10,7 +11,7 @@ import re
 from datetime import date, datetime
 from io import BytesIO
 from pathlib import Path
-from typing import BinaryIO, List, Optional, Tuple, Union
+from typing import BinaryIO
 
 from openpyxl import load_workbook
 from openpyxl.worksheet.worksheet import Worksheet
@@ -19,7 +20,7 @@ from portfolio.services.transaction_import_service import NormalizedTransactionI
 
 logger = logging.getLogger(__name__)
 
-FileArg = Union[str, Path, BytesIO, BinaryIO]
+FileArg = str | Path | BytesIO | BinaryIO
 
 _CASH_OPERATIONS_SHEET = "cash operations"
 
@@ -55,8 +56,8 @@ _COMMENT_TRADE = re.compile(
 def parse_xtb_cash_operations_xlsx(
     file: FileArg,
     *,
-    sheet_name: Optional[str] = None,
-) -> List[NormalizedTransactionImportRow]:
+    sheet_name: str | None = None,
+) -> list[NormalizedTransactionImportRow]:
     """
     Read an XTB ``.xlsx`` file and return rows from the Cash Operations sheet
     that represent stock/ETF trades with parsable execution details.
@@ -77,7 +78,7 @@ def parse_xtb_cash_operations_xlsx(
         wb.close()
 
 
-def _select_cash_operations_sheet(wb, sheet_name: Optional[str]):
+def _select_cash_operations_sheet(wb, sheet_name: str | None):
     target = (sheet_name or _CASH_OPERATIONS_SHEET).casefold().strip()
     for name in wb.sheetnames:
         if name.casefold().strip() == target:
@@ -88,20 +89,15 @@ def _select_cash_operations_sheet(wb, sheet_name: Optional[str]):
     )
 
 
-def _row_string_values(row) -> List[str]:
-    return [
-        "" if c.value is None else str(c.value).strip()
-        for c in row
-    ]
+def _row_string_values(row) -> list[str]:
+    return ["" if c.value is None else str(c.value).strip() for c in row]
 
 
-def _find_header_row(ws: Worksheet) -> Tuple[Optional[int], Optional[dict]]:
+def _find_header_row(ws: Worksheet) -> tuple[int | None, dict | None]:
     max_scan = 80
     for idx, row in enumerate(ws.iter_rows(min_row=1, max_row=max_scan), start=1):
         lowered_set = frozenset(
-            str(v).strip().casefold()
-            for v in _row_string_values(row)
-            if str(v).strip()
+            str(v).strip().casefold() for v in _row_string_values(row) if str(v).strip()
         )
         if not lowered_set:
             continue
@@ -117,7 +113,7 @@ def _find_header_row(ws: Worksheet) -> Tuple[Optional[int], Optional[dict]]:
     return None, None
 
 
-def _parse_xtb_number(raw) -> Optional[float]:
+def _parse_xtb_number(raw) -> float | None:
     if raw is None:
         return None
     if isinstance(raw, (int, float)) and not isinstance(raw, bool):
@@ -139,7 +135,7 @@ def _parse_xtb_number(raw) -> Optional[float]:
         return None
 
 
-def _parse_trade_datetime(raw) -> Optional[date]:
+def _parse_trade_datetime(raw) -> date | None:
     if raw is None:
         return None
     if isinstance(raw, datetime):
@@ -155,7 +151,7 @@ def _parse_trade_datetime(raw) -> Optional[date]:
     return None
 
 
-def _parse_comment_trade(comment: str) -> Optional[Tuple[str, float, float]]:
+def _parse_comment_trade(comment: str) -> tuple[str, float, float] | None:
     if not comment:
         return None
     m = _COMMENT_TRADE.search(comment)
@@ -170,7 +166,7 @@ def _parse_comment_trade(comment: str) -> Optional[Tuple[str, float, float]]:
     return side, qty, price
 
 
-def _get_cell(row_values: List, col_idx: Optional[int]):
+def _get_cell(row_values: list, col_idx: int | None):
     if col_idx is None or col_idx >= len(row_values):
         return None
     return row_values[col_idx]
@@ -180,8 +176,8 @@ def _parse_trade_rows(
     ws: Worksheet,
     header_row_idx: int,
     col_map: dict,
-) -> List[NormalizedTransactionImportRow]:
-    out: List[NormalizedTransactionImportRow] = []
+) -> list[NormalizedTransactionImportRow]:
+    out: list[NormalizedTransactionImportRow] = []
     excel_row = header_row_idx
     for row in ws.iter_rows(min_row=header_row_idx + 1):
         excel_row += 1

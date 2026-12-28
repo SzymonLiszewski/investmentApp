@@ -1,6 +1,7 @@
 """
 Management command to generate daily portfolio-value snapshots.
 """
+
 from datetime import date, timedelta
 
 from django.contrib.auth.models import User
@@ -14,15 +15,20 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument(
-            "--date", type=str, default=None,
+            "--date",
+            type=str,
+            default=None,
             help="Target date (YYYY-MM-DD). Defaults to yesterday.",
         )
         parser.add_argument(
-            "--backfill", action="store_true",
+            "--backfill",
+            action="store_true",
             help="Backfill from each user's first transaction to today.",
         )
         parser.add_argument(
-            "--currency", type=str, default="PLN",
+            "--currency",
+            type=str,
+            default="PLN",
             help="Currency for snapshot values (default: PLN).",
         )
 
@@ -51,12 +57,13 @@ class Command(BaseCommand):
                 start = target_date
                 end = target_date
 
-            self.stdout.write(
-                f"Generating snapshots for {user.username} ({start} -> {end})"
-            )
+            self.stdout.write(f"Generating snapshots for {user.username} ({start} -> {end})")
             try:
                 snapshots = service.build_snapshots_for_user(
-                    user, start, end, currency=currency,
+                    user,
+                    start,
+                    end,
+                    currency=currency,
                 )
                 total_snapshots += len(snapshots)
                 self.stdout.write(f"  Done: {len(snapshots)} snapshot(s)")

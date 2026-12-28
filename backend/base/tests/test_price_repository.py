@@ -4,11 +4,10 @@ from decimal import Decimal
 from unittest.mock import Mock
 
 import pandas as pd
-
 from django.test import TestCase
 
-from base.infrastructure.interfaces.market_data_fetcher import StockDataFetcher
 from base.infrastructure.db.price_repository import PriceRepository
+from base.infrastructure.interfaces.market_data_fetcher import StockDataFetcher
 from base.models import PriceHistory
 
 
@@ -32,10 +31,13 @@ class TestPriceRepositorySavePrices(TestCase):
         day = date(2025, 1, 6)
         self.repo.save_prices("AAPL", [{"date": day, "close": Decimal("150")}])
 
-        self.repo.save_prices("AAPL", [
-            {"date": "2025-01-06", "close": Decimal("155"), "volume": 10},
-            {"date": date(2025, 1, 7), "close": Decimal("156")},
-        ])
+        self.repo.save_prices(
+            "AAPL",
+            [
+                {"date": "2025-01-06", "close": Decimal("155"), "volume": 10},
+                {"date": date(2025, 1, 7), "close": Decimal("156")},
+            ],
+        )
 
         self.assertEqual(
             self.repo.get_close_prices("AAPL", day, date(2025, 1, 7)),
@@ -56,17 +58,18 @@ class TestPriceRepositoryGetPriceHistory(TestCase):
         symbol = "AAPL"
         start_date = date(2025, 1, 6)
         end_date = date(2025, 1, 10)
-        self.repo.save_prices(symbol, [
-            {"date": date(2025, 1, 6), "close": Decimal("150")},
-            {"date": date(2025, 1, 7), "close": Decimal("151")},
-            {"date": date(2025, 1, 8), "close": Decimal("152")},
-            {"date": date(2025, 1, 9), "close": Decimal("153")},
-            {"date": date(2025, 1, 10), "close": Decimal("154")},
-        ])
-
-        result = self.repo.get_price_history(
-            symbol, start_date, end_date, self.mock_fetcher
+        self.repo.save_prices(
+            symbol,
+            [
+                {"date": date(2025, 1, 6), "close": Decimal("150")},
+                {"date": date(2025, 1, 7), "close": Decimal("151")},
+                {"date": date(2025, 1, 8), "close": Decimal("152")},
+                {"date": date(2025, 1, 9), "close": Decimal("153")},
+                {"date": date(2025, 1, 10), "close": Decimal("154")},
+            ],
         )
+
+        result = self.repo.get_price_history(symbol, start_date, end_date, self.mock_fetcher)
 
         self.mock_fetcher.get_historical_prices.assert_not_called()
         self.assertEqual(len(result), 5)
@@ -78,16 +81,16 @@ class TestPriceRepositoryGetPriceHistory(TestCase):
         symbol = "AAPL"
         start_date = date(2025, 1, 6)
         end_date = date(2025, 1, 8)
-        series = pd.Series({
-            pd.Timestamp("2025-01-06"): 100.0,
-            pd.Timestamp("2025-01-07"): 101.0,
-            pd.Timestamp("2025-01-08"): 102.0,
-        })
+        series = pd.Series(
+            {
+                pd.Timestamp("2025-01-06"): 100.0,
+                pd.Timestamp("2025-01-07"): 101.0,
+                pd.Timestamp("2025-01-08"): 102.0,
+            }
+        )
         self.mock_fetcher.get_historical_prices.return_value = {symbol: series}
 
-        result = self.repo.get_price_history(
-            symbol, start_date, end_date, self.mock_fetcher
-        )
+        result = self.repo.get_price_history(symbol, start_date, end_date, self.mock_fetcher)
 
         self.mock_fetcher.get_historical_prices.assert_called_once_with(
             [symbol], start_date, end_date
@@ -101,22 +104,25 @@ class TestPriceRepositoryGetPriceHistory(TestCase):
         symbol = "GOOGL"
         start_date = date(2025, 1, 6)
         end_date = date(2025, 1, 10)
-        self.repo.save_prices(symbol, [
-            {"date": date(2025, 1, 6), "close": Decimal("140")},
-            {"date": date(2025, 1, 7), "close": Decimal("141")},
-        ])
-        series = pd.Series({
-            pd.Timestamp("2025-01-06"): 140.0,
-            pd.Timestamp("2025-01-07"): 141.0,
-            pd.Timestamp("2025-01-08"): 142.0,
-            pd.Timestamp("2025-01-09"): 143.0,
-            pd.Timestamp("2025-01-10"): 144.0,
-        })
+        self.repo.save_prices(
+            symbol,
+            [
+                {"date": date(2025, 1, 6), "close": Decimal("140")},
+                {"date": date(2025, 1, 7), "close": Decimal("141")},
+            ],
+        )
+        series = pd.Series(
+            {
+                pd.Timestamp("2025-01-06"): 140.0,
+                pd.Timestamp("2025-01-07"): 141.0,
+                pd.Timestamp("2025-01-08"): 142.0,
+                pd.Timestamp("2025-01-09"): 143.0,
+                pd.Timestamp("2025-01-10"): 144.0,
+            }
+        )
         self.mock_fetcher.get_historical_prices.return_value = {symbol: series}
 
-        result = self.repo.get_price_history(
-            symbol, start_date, end_date, self.mock_fetcher
-        )
+        result = self.repo.get_price_history(symbol, start_date, end_date, self.mock_fetcher)
 
         self.assertEqual(len(result), 5)
         self.assertEqual(result[date(2025, 1, 10)], Decimal("144"))
@@ -126,20 +132,23 @@ class TestPriceRepositoryGetPriceHistory(TestCase):
         symbol = "HEAD"
         start_date = date(2025, 1, 6)
         end_date = date(2025, 1, 10)
-        self.repo.save_prices(symbol, [
-            {"date": date(2025, 1, 8), "close": Decimal("142")},
-            {"date": date(2025, 1, 9), "close": Decimal("143")},
-            {"date": date(2025, 1, 10), "close": Decimal("144")},
-        ])
-        series = pd.Series({
-            pd.Timestamp("2025-01-06"): 140.0,
-            pd.Timestamp("2025-01-07"): 141.0,
-        })
+        self.repo.save_prices(
+            symbol,
+            [
+                {"date": date(2025, 1, 8), "close": Decimal("142")},
+                {"date": date(2025, 1, 9), "close": Decimal("143")},
+                {"date": date(2025, 1, 10), "close": Decimal("144")},
+            ],
+        )
+        series = pd.Series(
+            {
+                pd.Timestamp("2025-01-06"): 140.0,
+                pd.Timestamp("2025-01-07"): 141.0,
+            }
+        )
         self.mock_fetcher.get_historical_prices.return_value = {symbol: series}
 
-        result = self.repo.get_price_history(
-            symbol, start_date, end_date, self.mock_fetcher
-        )
+        result = self.repo.get_price_history(symbol, start_date, end_date, self.mock_fetcher)
 
         self.mock_fetcher.get_historical_prices.assert_called_once_with(
             [symbol], date(2025, 1, 6), date(2025, 1, 7)
@@ -153,14 +162,15 @@ class TestPriceRepositoryGetPriceHistory(TestCase):
         symbol = "GAP"
         start_date = date(2025, 1, 6)
         end_date = date(2025, 1, 10)
-        self.repo.save_prices(symbol, [
-            {"date": date(2025, 1, 6), "close": Decimal("100")},
-            {"date": date(2025, 1, 10), "close": Decimal("104")},
-        ])
-
-        result = self.repo.get_price_history(
-            symbol, start_date, end_date, self.mock_fetcher
+        self.repo.save_prices(
+            symbol,
+            [
+                {"date": date(2025, 1, 6), "close": Decimal("100")},
+                {"date": date(2025, 1, 10), "close": Decimal("104")},
+            ],
         )
+
+        result = self.repo.get_price_history(symbol, start_date, end_date, self.mock_fetcher)
 
         self.mock_fetcher.get_historical_prices.assert_not_called()
         self.assertEqual(len(result), 2)
@@ -174,9 +184,7 @@ class TestPriceRepositoryGetPriceHistory(TestCase):
         end_date = date(2025, 1, 8)
         self.mock_fetcher.get_historical_prices.return_value = {}
 
-        result = self.repo.get_price_history(
-            symbol, start_date, end_date, self.mock_fetcher
-        )
+        result = self.repo.get_price_history(symbol, start_date, end_date, self.mock_fetcher)
 
         self.assertEqual(result, {})
         self.mock_fetcher.get_historical_prices.assert_called_once()
@@ -188,8 +196,6 @@ class TestPriceRepositoryGetPriceHistory(TestCase):
         end_date = date(2025, 1, 8)
         self.mock_fetcher.get_historical_prices.side_effect = RuntimeError("API error")
 
-        result = self.repo.get_price_history(
-            symbol, start_date, end_date, self.mock_fetcher
-        )
+        result = self.repo.get_price_history(symbol, start_date, end_date, self.mock_fetcher)
 
         self.assertEqual(result, {})

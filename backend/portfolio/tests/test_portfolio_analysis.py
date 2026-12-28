@@ -1,17 +1,15 @@
 """
 Unit tests for portfolio_analysis: get_benchmark_series and calculateIndicators.
 """
-from datetime import date, timedelta
+
+from datetime import date
 from unittest.mock import Mock, patch
 
-import numpy as np
 import pandas as pd
 from django.test import TestCase
 
 from portfolio.services.portfolio_analysis import (
-    ANNUALIZATION_DAYS,
     DEFAULT_BENCHMARK_TICKER,
-    RISK_FREE_RATE,
     calculateIndicators,
     get_benchmark_series,
     snapshots_to_value_series,
@@ -32,6 +30,7 @@ def _price_series(dates, prices):
 def _mock_snapshot(date_val, total_value, total_invested):
     """Minimal snapshot-like object with .date, .total_value, .total_invested."""
     from types import SimpleNamespace
+
     return SimpleNamespace(
         date=date_val,
         total_value=total_value,
@@ -67,8 +66,9 @@ class SnapshotsToValueSeriesTests(TestCase):
 
     def test_decimal_snapshot_values_converted_to_float(self):
         from decimal import Decimal
+
         snapshots = [
-            _mock_snapshot(date(2025, 1, 1), Decimal('1000.50'), Decimal('800.25')),
+            _mock_snapshot(date(2025, 1, 1), Decimal("1000.50"), Decimal("800.25")),
         ]
         pv_series, inv_series = snapshots_to_value_series(snapshots)
         self.assertEqual(list(pv_series), [1000.5])
@@ -78,7 +78,7 @@ class SnapshotsToValueSeriesTests(TestCase):
 class GetBenchmarkSeriesTests(TestCase):
     """Tests for get_benchmark_series (uses StockDataFetcher)."""
 
-    @patch('portfolio.services.portfolio_analysis.get_default_stock_fetcher')
+    @patch("portfolio.services.portfolio_analysis.get_default_stock_fetcher")
     def test_returns_series_when_fetcher_returns_data(self, mock_get_fetcher):
         dates = [date(2025, 1, 1), date(2025, 1, 2), date(2025, 1, 3)]
         prices = [4000.0, 4010.0, 3995.0]
@@ -97,7 +97,7 @@ class GetBenchmarkSeriesTests(TestCase):
             date(2025, 1, 3),
         )
 
-    @patch('portfolio.services.portfolio_analysis.get_default_stock_fetcher')
+    @patch("portfolio.services.portfolio_analysis.get_default_stock_fetcher")
     def test_returns_none_when_fetcher_returns_empty(self, mock_get_fetcher):
         mock_fetcher = Mock()
         mock_fetcher.get_historical_prices.return_value = {}
@@ -105,7 +105,7 @@ class GetBenchmarkSeriesTests(TestCase):
         result = get_benchmark_series(date(2025, 1, 1), date(2025, 1, 3))
         self.assertIsNone(result)
 
-    @patch('portfolio.services.portfolio_analysis.get_default_stock_fetcher')
+    @patch("portfolio.services.portfolio_analysis.get_default_stock_fetcher")
     def test_returns_none_on_exception(self, mock_get_fetcher):
         mock_fetcher = Mock()
         mock_fetcher.get_historical_prices.side_effect = Exception("network error")
@@ -169,8 +169,8 @@ class CalculateIndicatorsTests(TestCase):
     def test_computes_indicators_with_sufficient_returns(self):
         # Four days -> three returns; two negative so downside std is defined
         dates = [date(2025, 1, 1), date(2025, 1, 2), date(2025, 1, 3), date(2025, 1, 4)]
-        port = _value_series(dates, [1000.0, 1010.0, 1005.0, 1000.0])   # +1%, -0.5%, -0.5%
-        bench = _value_series(dates, [100.0, 101.0, 102.0, 103.0])     # +1%, ~+0.99%, ~+0.98%
+        port = _value_series(dates, [1000.0, 1010.0, 1005.0, 1000.0])  # +1%, -0.5%, -0.5%
+        bench = _value_series(dates, [100.0, 101.0, 102.0, 103.0])  # +1%, ~+0.99%, ~+0.98%
         sharpe, sortino, alpha, _ = calculateIndicators(port, bench)
         self.assertIsNotNone(sharpe)
         self.assertIsInstance(sharpe, float)

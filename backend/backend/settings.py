@@ -35,94 +35,83 @@ ALLOWED_HOSTS = [h.strip() for h in os.environ["ALLOWED_HOSTS"].split(",") if h.
 
 # Heavy ML (TensorFlow/Keras, Hugging Face Transformers). When False, sentiment
 # and LSTM predictions are skipped or no-op; set ENABLE_ML_FUNCTIONS=true in prod.
-ENABLE_ML_FUNCTIONS = os.environ.get('ENABLE_ML_FUNCTIONS', 'false').lower() == 'true'
+ENABLE_ML_FUNCTIONS = os.environ.get("ENABLE_ML_FUNCTIONS", "false").lower() == "true"
 
 # Use mock stock/crypto data fetchers (no external API). For local dev and tests.
-USE_MOCK_DATA_FETCHER = os.environ.get('USE_MOCK_DATA_FETCHER', 'false').lower() == 'true'
+USE_MOCK_DATA_FETCHER = os.environ.get("USE_MOCK_DATA_FETCHER", "false").lower() == "true"
 # Largest daily move of a mock price (0.02 = 2%); 0 keeps prices constant.
-MOCK_PRICE_VOLATILITY = float(os.environ.get('MOCK_PRICE_VOLATILITY', '0.02'))
+MOCK_PRICE_VOLATILITY = float(os.environ.get("MOCK_PRICE_VOLATILITY", "0.02"))
 
 # --- External API keys (empty = do not call that API) ---
-ALPHAVANTAGE_API_KEY = load_optional_from_file_or_env(
-    "ALPHAVANTAGE_API_KEY", ""
-).strip()
+ALPHAVANTAGE_API_KEY = load_optional_from_file_or_env("ALPHAVANTAGE_API_KEY", "").strip()
 NEWSDATA_API_KEY = load_optional_from_file_or_env("NEWSDATA_API_KEY", "").strip()
 
 # --- Enable/disable flags per API (must have key set AND flag true to use API) ---
-USE_ECONOMIC_CALENDAR_API = os.environ.get('USE_ECONOMIC_CALENDAR_API', 'true').lower() == 'true'
-USE_YAHOO_NEWS_API = os.environ.get('USE_YAHOO_NEWS_API', 'true').lower() == 'true'
-USE_NEWSDATA_NEWS_API = os.environ.get('USE_NEWSDATA_NEWS_API', 'true').lower() == 'true'
+USE_ECONOMIC_CALENDAR_API = os.environ.get("USE_ECONOMIC_CALENDAR_API", "true").lower() == "true"
+USE_YAHOO_NEWS_API = os.environ.get("USE_YAHOO_NEWS_API", "true").lower() == "true"
+USE_NEWSDATA_NEWS_API = os.environ.get("USE_NEWSDATA_NEWS_API", "true").lower() == "true"
 
 ECONOMIC_CALENDAR_API_ENABLED = bool(ALPHAVANTAGE_API_KEY) and USE_ECONOMIC_CALENDAR_API
 YAHOO_NEWS_API_ENABLED = USE_YAHOO_NEWS_API
 NEWSDATA_NEWS_API_ENABLED = bool(NEWSDATA_API_KEY) and USE_NEWSDATA_NEWS_API
 
 REST_FRAMEWORK = {
-    'DEFAULT_AUTHENTICATION_CLASSES': (
-       'rest_framework_simplejwt.authentication.JWTAuthentication',
-   ),
-   'DEFAULT_PERMISSION_CLASSES': (
-        'rest_framework.permissions.IsAuthenticated',
-   ),
+    "DEFAULT_AUTHENTICATION_CLASSES": (
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ),
+    "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
 }
 
 
 # Application definition
 
 INSTALLED_APPS = [
-    'django_prometheus',
-
-    'django.contrib.admin',
-    'django.contrib.auth',
-    'django.contrib.contenttypes',
-    'django.contrib.sessions',
-    'django.contrib.messages',
-    'django.contrib.staticfiles',
-
-    'base.apps.BaseConfig',
-    'portfolio.apps.PortfolioConfig',
-    'analytics.apps.AnalyticsConfig',
-
-    'rest_framework',
-    'corsheaders',
+    "django_prometheus",
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "base.apps.BaseConfig",
+    "portfolio.apps.PortfolioConfig",
+    "analytics.apps.AnalyticsConfig",
+    "rest_framework",
+    "corsheaders",
 ]
 
 MIDDLEWARE = [
-    'django_prometheus.middleware.PrometheusBeforeMiddleware',
-
-    'django.middleware.security.SecurityMiddleware',
-
+    "django_prometheus.middleware.PrometheusBeforeMiddleware",
+    "django.middleware.security.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
-
-    'django.contrib.sessions.middleware.SessionMiddleware',
-    'django.middleware.common.CommonMiddleware',
-    'django.middleware.csrf.CsrfViewMiddleware',
-    'django.contrib.auth.middleware.AuthenticationMiddleware',
-    'django.contrib.messages.middleware.MessageMiddleware',
-    'django.middleware.clickjacking.XFrameOptionsMiddleware',
-
-    'django_prometheus.middleware.PrometheusAfterMiddleware',
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "django_prometheus.middleware.PrometheusAfterMiddleware",
 ]
 
-ROOT_URLCONF = 'backend.urls'
+ROOT_URLCONF = "backend.urls"
 
 TEMPLATES = [
     {
-        'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
-        'APP_DIRS': True,
-        'OPTIONS': {
-            'context_processors': [
-                'django.template.context_processors.debug',
-                'django.template.context_processors.request',
-                'django.contrib.auth.context_processors.auth',
-                'django.contrib.messages.context_processors.messages',
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.debug",
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
             ],
         },
     },
 ]
 
-WSGI_APPLICATION = 'backend.wsgi.application'
+WSGI_APPLICATION = "backend.wsgi.application"
 
 
 # Database – PostgreSQL only
@@ -144,16 +133,16 @@ DATABASES = {
 
 AUTH_PASSWORD_VALIDATORS = [
     {
-        'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
+        "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
     },
     {
-        'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
+        "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
     },
 ]
 
@@ -161,9 +150,9 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/5.0/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = "en-us"
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = "UTC"
 
 USE_I18N = True
 
@@ -172,13 +161,13 @@ USE_TZ = True
 
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/5.0/howto/static-files/
-STATIC_URL = 'static/'
-STATIC_ROOT = os.path.join(BASE_DIR, 'static')
+STATIC_URL = "static/"
+STATIC_ROOT = os.path.join(BASE_DIR, "static")
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.0/ref/settings/#default-auto-field
 
-DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 
 CORS_ALLOW_ALL_ORIGINS = True

@@ -1,4 +1,5 @@
 """Tests for transaction_import_service (normalized row import)."""
+
 from datetime import date
 from unittest.mock import MagicMock, patch
 
@@ -38,9 +39,7 @@ class ImportNormalizedTransactionsTests(TestCase):
             "portfolio.services.transaction_import_service.PortfolioSnapshotService"
         ) as m_svc:
             m_svc.return_value.build_snapshots_for_user = MagicMock()
-            result = import_normalized_transactions(
-                self.user, rows, rebuild_snapshots=True
-            )
+            result = import_normalized_transactions(self.user, rows, rebuild_snapshots=True)
 
         self.assertEqual(result.created_count, 1)
         self.assertEqual(result.outcomes[0].status, "created")
@@ -97,9 +96,7 @@ class ImportNormalizedTransactionsTests(TestCase):
                 trade_date=date(2026, 1, 1),
             )
         ]
-        result = import_normalized_transactions(
-            self.user, rows, rebuild_snapshots=False
-        )
+        result = import_normalized_transactions(self.user, rows, rebuild_snapshots=False)
         self.assertEqual(result.outcomes[0].status, "error")
         self.assertIn("product_id", result.outcomes[0].message)
 
@@ -113,9 +110,7 @@ class ImportNormalizedTransactionsTests(TestCase):
                 product_id=self.asset.id,
             )
         ]
-        result = import_normalized_transactions(
-            self.user, rows, rebuild_snapshots=False
-        )
+        result = import_normalized_transactions(self.user, rows, rebuild_snapshots=False)
         self.assertEqual(result.outcomes[0].status, "error")
 
     def test_error_non_positive_quantity(self):
@@ -128,9 +123,7 @@ class ImportNormalizedTransactionsTests(TestCase):
                 product_id=self.asset.id,
             )
         ]
-        result = import_normalized_transactions(
-            self.user, rows, rebuild_snapshots=False
-        )
+        result = import_normalized_transactions(self.user, rows, rebuild_snapshots=False)
         self.assertEqual(result.outcomes[0].status, "error")
 
     def test_resolves_price_when_missing_for_stock(self):
@@ -145,23 +138,21 @@ class ImportNormalizedTransactionsTests(TestCase):
             )
         ]
         mock_fetcher = MagicMock()
-        with patch(
-            "portfolio.services.transaction_service.resolve_price_for_date",
-            return_value=50.0,
-        ) as m_resolve:
-            with patch(
-                "portfolio.services.transaction_import_service.PortfolioSnapshotService"
-            ):
-                with patch(
-                    "portfolio.services.transaction_service.AssetManager"
-                ) as m_am:
-                    inst = m_am.return_value
-                    inst._get_native_currency.return_value = "PLN"
-                    result = import_normalized_transactions(
-                        self.user,
-                        rows,
-                        stock_fetcher=mock_fetcher,
-                    )
+        with (
+            patch(
+                "portfolio.services.transaction_service.resolve_price_for_date",
+                return_value=50.0,
+            ) as m_resolve,
+            patch("portfolio.services.transaction_import_service.PortfolioSnapshotService"),
+            patch("portfolio.services.transaction_service.AssetManager") as m_am,
+        ):
+            inst = m_am.return_value
+            inst._get_native_currency.return_value = "PLN"
+            result = import_normalized_transactions(
+                self.user,
+                rows,
+                stock_fetcher=mock_fetcher,
+            )
 
         self.assertEqual(result.created_count, 1)
         m_resolve.assert_called()
@@ -178,15 +169,11 @@ class ImportNormalizedTransactionsTests(TestCase):
                 product_id=self.asset.id,
             )
         ]
-        UserAsset.objects.create(
-            owner=self.user, ownedAsset=self.asset, quantity=5
-        )
+        UserAsset.objects.create(owner=self.user, ownedAsset=self.asset, quantity=5)
         with patch(
             "portfolio.services.transaction_import_service.PortfolioSnapshotService"
         ) as m_svc:
-            result = import_normalized_transactions(
-                self.user, rows, rebuild_snapshots=False
-            )
+            result = import_normalized_transactions(self.user, rows, rebuild_snapshots=False)
         self.assertEqual(result.created_count, 1)
         m_svc.assert_not_called()
 
@@ -207,13 +194,9 @@ class ImportNormalizedTransactionsTests(TestCase):
             self._row("BUY", 3.0, 3, 3),
         ]
 
-        result = import_normalized_transactions(
-            self.user, rows, rebuild_snapshots=False
-        )
+        result = import_normalized_transactions(self.user, rows, rebuild_snapshots=False)
 
-        self.assertEqual(
-            [o.status for o in result.outcomes], ["created", "error", "created"]
-        )
+        self.assertEqual([o.status for o in result.outcomes], ["created", "error", "created"])
         self.assertIn("only 1 held", result.outcomes[1].message)
         self.assertEqual(Transactions.objects.count(), 2)
         self.assertEqual(UserAsset.objects.get().quantity, 4)
@@ -225,9 +208,7 @@ class ImportNormalizedTransactionsTests(TestCase):
             self._row("BUY", 3.0, 1, 3),
         ]
 
-        result = import_normalized_transactions(
-            self.user, rows, rebuild_snapshots=False
-        )
+        result = import_normalized_transactions(self.user, rows, rebuild_snapshots=False)
 
         self.assertEqual(result.created_count, 3)
         self.assertEqual([o.source_row_index for o in result.outcomes], [1, 2, 3])
