@@ -67,7 +67,7 @@ Create `backend/base/tests/test_<domain>_fetcher.py`, modeled on `backend/base/t
 From `backend/`:
 
 ```
-DJANGO_SETTINGS_MODULE=backend.settings_test python manage.py test base --no-input
+DJANGO_SETTINGS_MODULE=backend.settings_test uv run python manage.py test base --no-input
 ```
 
-All tests must pass. On Windows/PowerShell: `$env:DJANGO_SETTINGS_MODULE = 'backend.settings_test'; python manage.py test base --no-input`.
+All tests must pass. On Windows/PowerShell: `$env:DJANGO_SETTINGS_MODULE = 'backend.settings_test'; uv run python manage.py test base --no-input`.

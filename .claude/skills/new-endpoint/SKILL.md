@@ -320,7 +320,7 @@ class <Action>ServiceTests(TestCase):
 
 ```bash
 # Backend — from backend/
-DJANGO_SETTINGS_MODULE=backend.settings_test python manage.py test --no-input
+DJANGO_SETTINGS_MODULE=backend.settings_test uv run python manage.py test --no-input
 
 # Frontend (if you added an API call) — from frontend/
 npm run lint
@@ -329,7 +329,7 @@ npm run test
 
 On Windows/PowerShell:
 ```powershell
-$env:DJANGO_SETTINGS_MODULE = 'backend.settings_test'; python manage.py test --no-input
+$env:DJANGO_SETTINGS_MODULE = 'backend.settings_test'; uv run python manage.py test --no-input
 ```
 
 ## Guardrails

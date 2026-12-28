@@ -9,11 +9,11 @@ Captrivio — a portfolio-tracking app for retail investors. Django REST backend
 ## Commands
 
 ### Backend (run from `backend/`)
-- **Tests:** `DJANGO_SETTINGS_MODULE=backend.settings_test python manage.py test --no-input` — uses in-memory SQLite, no PostgreSQL needed. CI runs the same command with `TEST_DB=postgres` against a PostgreSQL service.
-- **Single test:** `DJANGO_SETTINGS_MODULE=backend.settings_test python manage.py test portfolio.tests.test_calculators` (append `.ClassName.test_method` to narrow further).
-- **Migrations:** `python manage.py makemigrations` / `python manage.py migrate`.
-- **Dev server:** `python manage.py runserver` (requires the env vars in `.env.example`; `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`, and `POSTGRES_*` have **no defaults** and must be set, or use `settings_test`).
-- Dependencies: `requirements.txt` (full, includes ML), `requirements-docker.txt` (slim, used by CI and prod image).
+- **Tests:** `DJANGO_SETTINGS_MODULE=backend.settings_test uv run python manage.py test --no-input` — uses in-memory SQLite, no PostgreSQL needed. CI runs the same command with `TEST_DB=postgres` against a PostgreSQL service.
+- **Single test:** `DJANGO_SETTINGS_MODULE=backend.settings_test uv run python manage.py test portfolio.tests.test_calculators` (append `.ClassName.test_method` to narrow further).
+- **Migrations:** `uv run python manage.py makemigrations` / `uv run python manage.py migrate`.
+- **Dev server:** `uv run python manage.py runserver` (requires the env vars in `.env.example`; `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`, and `POSTGRES_*` have **no defaults** and must be set, or use `settings_test`).
+- **Dependencies:** managed by uv in `pyproject.toml` + `uv.lock` (commit both). `uv sync` installs the slim set used by CI and the prod image; `uv sync --extra ml` adds the ML stack. Add packages with `uv add <package>`.
 
 ### Frontend (run from `frontend/`)
 - **Tests:** `npm run test` (Vitest, jsdom). Watch mode: `npm run test:watch`.
