@@ -1,0 +1,65 @@
+# Local target for the load test: the code from this repo on PostgreSQL with mock
+# data, served like production (gunicorn 2x2 behind Caddy). Its own project name
+# and volume keep it apart from the demo and dev stacks.
+#   docker compose -f tests/performance/docker-compose.yml up -d --build --wait
+name: captrivio-perf
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: stocksense
+      POSTGRES_USER: stocksense
+      POSTGRES_PASSWORD: stocksense
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stocksense -d stocksense"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ../../backend
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: stocksense
+      POSTGRES_USER: stocksense
+      POSTGRES_PASSWORD: stocksense
+      ALLOWED_HOSTS: "localhost,127.0.0.1,backend"
+      SECRET_KEY: "load-test-secret-key-not-for-production"
+      DEBUG: "false"
+      ENABLE_ML_FUNCTIONS: "false"
+      USE_MOCK_DATA_FETCHER: "true"
+      USE_ECONOMIC_CALENDAR_API: "false"
+      USE_YAHOO_NEWS_API: "false"
+      USE_NEWSDATA_NEWS_API: "false"
+    command: >
+      sh -c "python manage.py migrate --noinput
+      && python manage.py seed_polish_stocks
+      && python manage.py seed_crypto
+      && python manage.py seed_nasdaq_stocks
+      && python manage.py seed_load_test
+      && gunicorn backend.wsgi:application --bind 0.0.0.0:8000 --workers 2 --threads 2"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://localhost:8000/api/assets/search/?q=aapl')"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    image: ghcr.io/szymonliszewski/investmentapp-frontend:demo
+
+  caddy:
+    image: caddy:alpine
+    ports:
+      - "8088:80"
+    volumes:
+      - ../../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_started

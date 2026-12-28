@@ -54,3 +54,7 @@ frontend/dist
 /blob-report/
 /playwright/.cache/
 /playwright/.auth/
+
+# JMeter
+/tests/performance/.jmeter/
+/tests/performance/results/
