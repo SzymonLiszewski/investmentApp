@@ -1,5 +1,4 @@
 import os
-from typing import List
 
 _DATA_FILE = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -9,10 +8,10 @@ _DATA_FILE = os.path.join(
     "top_stocks.txt",
 )
 
-_cached_symbols: List[str] | None = None
+_cached_symbols: list[str] | None = None
 
 
-def get_top_stock_symbols() -> List[str]:
+def get_top_stock_symbols() -> list[str]:
     """Return the curated list of top stock symbols used for nightly training."""
     global _cached_symbols
     if _cached_symbols is None:

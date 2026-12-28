@@ -8,7 +8,6 @@ from django.core.management.base import BaseCommand
 
 from base.models import EconomicCalendarEvent
 
-
 # Sample earnings: (symbol, name, estimate, currency, days_from_today for report_date)
 SAMPLE_EARNINGS = [
     ("AAPL", "Apple Inc.", 1.45, "USD", 7),

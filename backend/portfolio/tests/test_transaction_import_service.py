@@ -148,20 +148,18 @@ class ImportNormalizedTransactionsTests(TestCase):
         with patch(
             "portfolio.services.transaction_service.resolve_price_for_date",
             return_value=50.0,
-        ) as m_resolve:
-            with patch(
-                "portfolio.services.transaction_import_service.PortfolioSnapshotService"
-            ):
-                with patch(
-                    "portfolio.services.transaction_service.AssetManager"
-                ) as m_am:
-                    inst = m_am.return_value
-                    inst._get_native_currency.return_value = "PLN"
-                    result = import_normalized_transactions(
-                        self.user,
-                        rows,
-                        stock_fetcher=mock_fetcher,
-                    )
+        ) as m_resolve, patch(
+            "portfolio.services.transaction_import_service.PortfolioSnapshotService"
+        ), patch(
+            "portfolio.services.transaction_service.AssetManager"
+        ) as m_am:
+            inst = m_am.return_value
+            inst._get_native_currency.return_value = "PLN"
+            result = import_normalized_transactions(
+                self.user,
+                rows,
+                stock_fetcher=mock_fetcher,
+            )
 
         self.assertEqual(result.created_count, 1)
         m_resolve.assert_called()

@@ -2,18 +2,17 @@
 Selectors for economic data (WIBOR, inflation).
 Pure read-only access from the database - no business logic.
 """
-from typing import Optional
+from datetime import datetime
 from decimal import Decimal
-from datetime import date, datetime
 
 from base.models import EconomicData
 
 
-def get_latest_economic_data() -> Optional[EconomicData]:
+def get_latest_economic_data() -> EconomicData | None:
     return EconomicData.objects.order_by('-date').first()
 
 
-def get_economic_data_for_date(target_date) -> Optional[EconomicData]:
+def get_economic_data_for_date(target_date) -> EconomicData | None:
     """Returns economic data for the given date or the nearest earlier record."""
     if isinstance(target_date, str):
         target_date = datetime.strptime(target_date, '%Y-%m-%d').date()
@@ -29,7 +28,7 @@ def get_economic_data_for_date(target_date) -> Optional[EconomicData]:
         )
 
 
-def get_latest_wibor(wibor_type: str = '3M') -> Optional[Decimal]:
+def get_latest_wibor(wibor_type: str = '3M') -> Decimal | None:
     latest = get_latest_economic_data()
     if not latest:
         return None
@@ -38,21 +37,21 @@ def get_latest_wibor(wibor_type: str = '3M') -> Optional[Decimal]:
     return latest.wibor_3m
 
 
-def get_latest_inflation() -> Optional[Decimal]:
+def get_latest_inflation() -> Decimal | None:
     latest = get_latest_economic_data()
     if not latest:
         return None
     return latest.inflation_cpi
 
 
-def get_inflation_for_date(target_date) -> Optional[Decimal]:
+def get_inflation_for_date(target_date) -> Decimal | None:
     data = get_economic_data_for_date(target_date)
     if not data:
         return None
     return data.inflation_cpi
 
 
-def get_wibor_for_date(target_date, wibor_type: str = '3M') -> Optional[Decimal]:
+def get_wibor_for_date(target_date, wibor_type: str = '3M') -> Decimal | None:
     data = get_economic_data_for_date(target_date)
     if not data:
         return None

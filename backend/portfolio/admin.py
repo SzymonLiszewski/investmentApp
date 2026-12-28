@@ -1,5 +1,6 @@
 from django.contrib import admin
-from .models import UserAsset, Transactions, PortfolioSnapshot
+
+from .models import PortfolioSnapshot, Transactions, UserAsset
 
 
 @admin.register(UserAsset)

@@ -1,20 +1,26 @@
 """
 Asset manager for portfolio analysis and composition.
 """
+import logging
+from collections.abc import Callable
 from datetime import date
-
-from typing import Callable, Dict, List, Optional, Any, Tuple
 from decimal import Decimal
+from typing import Any
+
 from django.contrib.auth.models import User
+
 from base.models import Asset
-from portfolio.models import UserAsset, Transactions
-from .calculators import AssetCalculator, StockCalculator, BondCalculator, CryptoCalculator
-from base.services import get_default_stock_fetcher, get_default_crypto_fetcher
-from .currency_converter import CurrencyConverter
+from base.services import get_default_crypto_fetcher, get_default_stock_fetcher
+from portfolio.models import Transactions, UserAsset
+
 from .bond_valuation import bond_terms_from_asset
+from .calculators import AssetCalculator, BondCalculator, CryptoCalculator, StockCalculator
+from .currency_converter import CurrencyConverter
+
+logger = logging.getLogger(__name__)
 
 
-def _rounded(value: Optional[Decimal], places: int) -> Optional[float]:
+def _rounded(value: Decimal | None, places: int) -> float | None:
     return float(round(value, places)) if value is not None else None
 
 
@@ -40,7 +46,7 @@ class AssetManager:
         self.currency_converter = CurrencyConverter()
 
         # Initialize calculators
-        self.calculators: Dict[str, AssetCalculator] = {
+        self.calculators: dict[str, AssetCalculator] = {
             'stocks': StockCalculator(self.stock_data_fetcher, self.currency_converter),
             'bonds': BondCalculator(),
             'cryptocurrencies': CryptoCalculator(self.crypto_data_fetcher, self.currency_converter),
@@ -52,8 +58,8 @@ class AssetManager:
         asset: 'Asset',
         current_quantity: Decimal,
         *,
-        as_of_date: Optional[date] = None,
-    ) -> Optional[Decimal]:
+        as_of_date: date | None = None,
+    ) -> Decimal | None:
         """
         Compute cost basis (total cost of current position) from transactions.
         Uses average-cost method: on SELL, cost is reduced proportionally to quantity.
@@ -104,8 +110,8 @@ class AssetManager:
     def get_portfolio_composition(
         self,
         user: User,
-        target_currency: Optional[str] = None
-    ) -> Dict[str, Any]:
+        target_currency: str | None = None
+    ) -> dict[str, Any]:
         """
         Get the composition of a user's portfolio.
 
@@ -125,9 +131,9 @@ class AssetManager:
         currency = target_currency or self.default_currency
         user_assets = UserAsset.objects.filter(owner=user).select_related('ownedAsset')
 
-        positions: List[Dict[str, Any]] = []
+        positions: list[dict[str, Any]] = []
         total_value = Decimal('0')
-        value_by_type: Dict[str, Decimal] = {}
+        value_by_type: dict[str, Decimal] = {}
 
         for user_asset in user_assets:
             current_value = self._current_value(user, user_asset, currency)
@@ -151,7 +157,7 @@ class AssetManager:
 
     def _current_value(
         self, user: User, user_asset: UserAsset, currency: str
-    ) -> Optional[Decimal]:
+    ) -> Decimal | None:
         """Current value of a position in *currency*, or None if it cannot be valued."""
         asset = user_asset.ownedAsset
         calculator = self._get_calculator_for_asset_type(asset.asset_type)
@@ -180,7 +186,7 @@ class AssetManager:
 
     def _describe_position(
         self, user: User, user_asset: UserAsset, current_value: Decimal, currency: str
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """One row of the composition: value, cost and profit in *currency*."""
         asset = user_asset.ownedAsset
         total_cost, average_price = self._position_cost(user, user_asset, currency)
@@ -203,7 +209,7 @@ class AssetManager:
 
     def _position_cost(
         self, user: User, user_asset: UserAsset, currency: str
-    ) -> Tuple[Optional[Decimal], Optional[Decimal]]:
+    ) -> tuple[Decimal | None, Decimal | None]:
         """
         Return (total cost, average price) of a position in *currency*, from the
         stored average or, failing that, from the transactions.
@@ -231,15 +237,15 @@ class AssetManager:
 
     def _convert(
         self, amount: Decimal, from_currency: str, to_currency: str
-    ) -> Optional[Decimal]:
+    ) -> Decimal | None:
         if from_currency == to_currency:
             return amount
         return self.currency_converter.convert(amount, from_currency, to_currency)
 
     @staticmethod
     def _shares_by_type(
-        value_by_type: Dict[str, Decimal], total_value: Decimal
-    ) -> Dict[str, Dict[str, float]]:
+        value_by_type: dict[str, Decimal], total_value: Decimal
+    ) -> dict[str, dict[str, float]]:
         if total_value <= 0:
             return {}
         return {
@@ -252,8 +258,8 @@ class AssetManager:
 
     @staticmethod
     def _shares_by_asset(
-        positions: List[Dict[str, Any]], total_value: Decimal
-    ) -> List[Dict[str, Any]]:
+        positions: list[dict[str, Any]], total_value: Decimal
+    ) -> list[dict[str, Any]]:
         if total_value <= 0:
             return []
         return [
@@ -270,10 +276,10 @@ class AssetManager:
 
     def value_positions(
         self,
-        positions: List[Dict[str, Any]],
-        get_price: Callable[[str], Optional[Decimal]],
-        valuation_date: Optional[date] = None,
-        target_currency: Optional[str] = None,
+        positions: list[dict[str, Any]],
+        get_price: Callable[[str], Decimal | None],
+        valuation_date: date | None = None,
+        target_currency: str | None = None,
     ) -> Decimal:
         """
         Calculate the total value of a list of positions.
@@ -345,7 +351,7 @@ class AssetManager:
         self,
         asset: 'Asset',
         quantity: Decimal,
-        purchase_date: Optional[date],
+        purchase_date: date | None,
         valuation_date: date,
     ) -> Decimal:
         """
@@ -446,14 +452,16 @@ class AssetManager:
             )
             if last_tx and last_tx.price and last_tx.price > 0:
                 return last_tx.price * user_asset.quantity
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning(
+                "Failed to value asset %s from its last transaction: %s", user_asset.ownedAsset_id, e
+            )
         return Decimal('0')
 
     def get_asset_market_value(
         self,
         user_asset: UserAsset,
-        target_currency: Optional[str] = None,
+        target_currency: str | None = None,
     ) -> Decimal:
         """
         Calculate current market value for a single UserAsset.
@@ -503,7 +511,7 @@ class AssetManager:
 
         return current_value
 
-    def _get_calculator_for_asset_type(self, asset_type: str) -> Optional[AssetCalculator]:
+    def _get_calculator_for_asset_type(self, asset_type: str) -> AssetCalculator | None:
         """
         Get the appropriate calculator for a given asset type.
 
@@ -536,7 +544,7 @@ class AssetManager:
         """
         self.calculators[asset_type] = calculator
 
-    def get_calculator(self, asset_type: str) -> Optional[AssetCalculator]:
+    def get_calculator(self, asset_type: str) -> AssetCalculator | None:
         """
         Get the calculator for a specific asset type.
 

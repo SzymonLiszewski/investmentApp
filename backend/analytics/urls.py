@@ -3,6 +3,7 @@ URL configuration for analytics app.
 Kept only: predictions and news-with-sentiment.
 """
 from django.urls import path
+
 from . import views
 
 urlpatterns = [

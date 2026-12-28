@@ -2,14 +2,16 @@
 Unit tests for AssetManager.
 """
 from datetime import date
-from django.test import TestCase
-from django.contrib.auth.models import User
-from unittest.mock import Mock, patch
 from decimal import Decimal
+from unittest.mock import Mock, patch
+
+from django.contrib.auth.models import User
+from django.test import TestCase
+
 from base.models import Asset
-from portfolio.models import UserAsset, Transactions
+from portfolio.models import Transactions, UserAsset
 from portfolio.services.asset_manager import AssetManager
-from portfolio.services.calculators import StockCalculator, BondCalculator
+from portfolio.services.calculators import BondCalculator, StockCalculator
 
 
 class TestAssetManager(TestCase):
@@ -343,7 +345,8 @@ class TestValuePositions(TestCase):
     def test_single_stock(self):
         """Single stock position valued correctly."""
         positions = [{'asset': self.stock_aapl, 'quantity': 10}]
-        get_price = lambda sym: Decimal('150') if sym == 'AAPL' else None
+        def get_price(sym):
+            return Decimal('150') if sym == 'AAPL' else None
 
         total = self.manager.value_positions(positions, get_price)
 
@@ -356,7 +359,8 @@ class TestValuePositions(TestCase):
             {'asset': self.stock_msft, 'quantity': 5},
         ]
         prices = {'AAPL': Decimal('150'), 'MSFT': Decimal('400')}
-        get_price = lambda sym: prices.get(sym)
+        def get_price(sym):
+            return prices.get(sym)
 
         total = self.manager.value_positions(positions, get_price)
 
@@ -369,7 +373,8 @@ class TestValuePositions(TestCase):
             'quantity': 5,
             'purchase_date': date(2026, 1, 1),
         }]
-        get_price = lambda sym: None
+        def get_price(sym):
+            return None
 
         total = self.manager.value_positions(
             positions, get_price, valuation_date=date(2026, 1, 1),
@@ -384,7 +389,8 @@ class TestValuePositions(TestCase):
             'quantity': 5,
             'purchase_date': date(2026, 1, 1),
         }]
-        get_price = lambda sym: None
+        def get_price(sym):
+            return None
 
         total = self.manager.value_positions(
             positions, get_price, valuation_date=date(2026, 1, 31),
@@ -397,7 +403,8 @@ class TestValuePositions(TestCase):
     def test_bond_without_purchase_date_falls_back(self):
         """Bond without purchase_date → face_value × quantity (fallback)."""
         positions = [{'asset': self.bond, 'quantity': 5}]
-        get_price = lambda sym: None
+        def get_price(sym):
+            return None
 
         total = self.manager.value_positions(
             positions, get_price, valuation_date=date(2026, 6, 1),
@@ -413,7 +420,8 @@ class TestValuePositions(TestCase):
             {'asset': self.crypto, 'quantity': 0.5},
         ]
         prices = {'AAPL': Decimal('150'), 'BTC': Decimal('60000')}
-        get_price = lambda sym: prices.get(sym)
+        def get_price(sym):
+            return prices.get(sym)
 
         total = self.manager.value_positions(
             positions, get_price, valuation_date=date(2026, 1, 1),
@@ -429,7 +437,8 @@ class TestValuePositions(TestCase):
             {'asset': self.stock_aapl, 'quantity': 0},
             {'asset': self.stock_msft, 'quantity': -5},
         ]
-        get_price = lambda sym: Decimal('100')
+        def get_price(sym):
+            return Decimal('100')
 
         total = self.manager.value_positions(positions, get_price)
 
@@ -441,7 +450,8 @@ class TestValuePositions(TestCase):
             {'asset': self.stock_aapl, 'quantity': 10},
             {'asset': self.stock_msft, 'quantity': 5},
         ]
-        get_price = lambda sym: Decimal('150') if sym == 'AAPL' else None
+        def get_price(sym):
+            return Decimal('150') if sym == 'AAPL' else None
 
         total = self.manager.value_positions(positions, get_price)
 
@@ -456,7 +466,8 @@ class TestValuePositions(TestCase):
     def test_accepts_float_price(self):
         """get_price returning float is handled correctly."""
         positions = [{'asset': self.stock_aapl, 'quantity': 10}]
-        get_price = lambda sym: 150.50  # float, not Decimal
+        def get_price(sym):
+            return 150.50  # float, not Decimal
 
         total = self.manager.value_positions(positions, get_price)
 
@@ -497,7 +508,8 @@ class TestValuePositionsCurrencyConversion(TestCase):
     def test_no_conversion_when_target_currency_is_none(self):
         """Without target_currency, no conversion takes place."""
         positions = [{'asset': self.stock_us, 'quantity': 10}]
-        get_price = lambda sym: Decimal('150')
+        def get_price(sym):
+            return Decimal('150')
 
         total = self.manager.value_positions(positions, get_price)
 
@@ -507,7 +519,8 @@ class TestValuePositionsCurrencyConversion(TestCase):
     def test_no_conversion_when_native_equals_target(self):
         """US stock priced in USD with target_currency='USD' — no conversion."""
         positions = [{'asset': self.stock_us, 'quantity': 10}]
-        get_price = lambda sym: Decimal('150')
+        def get_price(sym):
+            return Decimal('150')
 
         total = self.manager.value_positions(
             positions, get_price, target_currency='USD',
@@ -521,7 +534,8 @@ class TestValuePositionsCurrencyConversion(TestCase):
         self.mock_converter.convert.return_value = Decimal('6000')  # 1500 USD → 6000 PLN
 
         positions = [{'asset': self.stock_us, 'quantity': 10}]
-        get_price = lambda sym: Decimal('150')
+        def get_price(sym):
+            return Decimal('150')
 
         total = self.manager.value_positions(
             positions, get_price, target_currency='PLN',
@@ -535,7 +549,8 @@ class TestValuePositionsCurrencyConversion(TestCase):
     def test_wa_stock_no_conversion_to_pln(self):
         """Warsaw stock (PLN) with target_currency='PLN' — no conversion."""
         positions = [{'asset': self.stock_wa, 'quantity': 10}]
-        get_price = lambda sym: Decimal('200')
+        def get_price(sym):
+            return Decimal('200')
 
         total = self.manager.value_positions(
             positions, get_price, target_currency='PLN',
@@ -553,7 +568,8 @@ class TestValuePositionsCurrencyConversion(TestCase):
             'quantity': 5,
             'purchase_date': date(2026, 1, 1),
         }]
-        get_price = lambda sym: None
+        def get_price(sym):
+            return None
 
         total = self.manager.value_positions(
             positions, get_price,
@@ -571,7 +587,8 @@ class TestValuePositionsCurrencyConversion(TestCase):
         self.mock_converter.convert.return_value = Decimal('120000')  # 30000 USD → 120000 PLN
 
         positions = [{'asset': self.crypto, 'quantity': 0.5}]
-        get_price = lambda sym: Decimal('60000')
+        def get_price(sym):
+            return Decimal('60000')
 
         total = self.manager.value_positions(
             positions, get_price, target_currency='PLN',
@@ -598,7 +615,8 @@ class TestValuePositionsCurrencyConversion(TestCase):
             {'asset': self.bond, 'quantity': 3, 'purchase_date': date(2026, 1, 1)},  # 300 PLN
         ]
         prices = {'AAPL': Decimal('150'), 'CDR.WA': Decimal('200')}
-        get_price = lambda sym: prices.get(sym)
+        def get_price(sym):
+            return prices.get(sym)
 
         total = self.manager.value_positions(
             positions, get_price,
@@ -614,7 +632,8 @@ class TestValuePositionsCurrencyConversion(TestCase):
         self.mock_converter.convert.return_value = None
 
         positions = [{'asset': self.stock_us, 'quantity': 10}]
-        get_price = lambda sym: Decimal('150')
+        def get_price(sym):
+            return Decimal('150')
 
         total = self.manager.value_positions(
             positions, get_price, target_currency='PLN',

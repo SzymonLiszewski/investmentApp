@@ -1,7 +1,6 @@
 import logging
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import List, Optional
 
 from django.db import transaction
 
@@ -43,7 +42,7 @@ def generate_sarima_forecast_for_symbol(
     return len(rows)
 
 
-def run_sarima_batch(symbols: Optional[List[str]] = None) -> dict:
+def run_sarima_batch(symbols: list[str] | None = None) -> dict:
     """Generate SARIMA forecasts for each symbol (defaults to the top-stocks list).
 
     A failure on one symbol never aborts the batch.

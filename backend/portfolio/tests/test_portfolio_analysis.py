@@ -1,17 +1,14 @@
 """
 Unit tests for portfolio_analysis: get_benchmark_series and calculateIndicators.
 """
-from datetime import date, timedelta
+from datetime import date
 from unittest.mock import Mock, patch
 
-import numpy as np
 import pandas as pd
 from django.test import TestCase
 
 from portfolio.services.portfolio_analysis import (
-    ANNUALIZATION_DAYS,
     DEFAULT_BENCHMARK_TICKER,
-    RISK_FREE_RATE,
     calculateIndicators,
     get_benchmark_series,
     snapshots_to_value_series,

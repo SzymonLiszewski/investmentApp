@@ -1,8 +1,8 @@
-from .market_data_fetcher import StockDataFetcher, CryptoDataFetcher, FXDataFetcher
+from .asset_repository import AbstractAssetRepository
 from .economic_calendar import EconomicCalendarFetcher
+from .market_data_fetcher import CryptoDataFetcher, FXDataFetcher, StockDataFetcher
 from .news_fetcher import NewsFetcher
 from .price_repository import AbstractPriceRepository
-from .asset_repository import AbstractAssetRepository
 
 __all__ = [
     'StockDataFetcher',

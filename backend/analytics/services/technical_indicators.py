@@ -1,6 +1,5 @@
 from datetime import date, timedelta
 
-import pandas as pd
 import ta
 
 from .predictions import _get_historical_close_series

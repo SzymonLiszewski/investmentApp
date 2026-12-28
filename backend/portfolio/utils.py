@@ -2,16 +2,15 @@
 Shared utilities for the portfolio app.
 """
 from datetime import date, datetime
-from typing import Optional, Tuple
 
 DATE_FORMAT = '%Y-%m-%d'
 
 
 def parse_date(
-    value: Optional[str],
+    value: str | None,
     default: date,
     param_name: str = 'date',
-) -> Tuple[date, Optional[str]]:
+) -> tuple[date, str | None]:
     """
     Parse a single date from string (YYYY-MM-DD).
     Returns (date, error_message). If value is missing or empty, returns (default, None).

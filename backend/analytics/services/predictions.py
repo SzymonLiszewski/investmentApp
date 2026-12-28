@@ -4,9 +4,8 @@ from datetime import date, datetime, timedelta
 
 import numpy as np
 import pandas as pd
-from statsmodels.tsa.statespace.sarimax import SARIMAX
-
 from django.conf import settings
+from statsmodels.tsa.statespace.sarimax import SARIMAX
 
 from base.infrastructure.db import PriceRepository
 from base.services import get_default_stock_fetcher

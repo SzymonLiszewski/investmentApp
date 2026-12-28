@@ -1,6 +1,8 @@
 import os
 import re
+
 from django.core.management.base import BaseCommand
+
 from base.models import Asset
 from base.serializers import AssetSerializer
 
@@ -61,7 +63,7 @@ class Command(BaseCommand):
         
         self.stdout.write(self.style.SUCCESS(f'Reading file: {file_path}'))
         
-        with open(file_path, 'r', encoding='utf-8') as file:
+        with open(file_path, encoding='utf-8') as file:
             # Skip header line
             next(file, None)
             # Skip separator line

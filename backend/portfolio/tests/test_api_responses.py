@@ -177,7 +177,7 @@ class SnapshotEndpointTests(ApiTestCase):
     def setUp(self):
         super().setUp()
         self.days = [date.today() - timedelta(days=n) for n in (4, 3, 2, 1)]
-        for day, value in zip(self.days, (100, 110, 99, 120)):
+        for day, value in zip(self.days, (100, 110, 99, 120), strict=True):
             PortfolioSnapshot.objects.create(
                 user=self.user, date=day, currency="USD",
                 total_value=Decimal(value), total_invested=Decimal("100"),
@@ -203,7 +203,7 @@ class SnapshotEndpointTests(ApiTestCase):
             self.assertIn("error", response.json())
 
     def test_indicators(self):
-        benchmark = dict(zip(self.days, map(Decimal, (1000, 1010, 1005, 1020))))
+        benchmark = dict(zip(self.days, map(Decimal, (1000, 1010, 1005, 1020)), strict=True))
         with patch(f"{PRICES}.get_price_history", return_value=benchmark):
             response = self.client.get(
                 reverse("portfolio_indicators"), {"currency": "USD"}

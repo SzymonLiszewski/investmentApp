@@ -2,15 +2,14 @@
 Repository for persisting and querying PriceHistory records.
 """
 import logging
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from typing import Dict, List, Optional, Tuple, Union
 
 import pandas as pd
 
 from base.infrastructure.interfaces.market_data_fetcher import (
-    StockDataFetcher,
     CryptoDataFetcher,
+    StockDataFetcher,
 )
 from base.infrastructure.interfaces.price_repository import AbstractPriceRepository
 from base.models import Asset, CurrentPrice, PriceHistory
@@ -27,9 +26,9 @@ class PriceRepository(AbstractPriceRepository):
     def get_current_price(
         self,
         symbol: str,
-        fetcher: Union[StockDataFetcher, CryptoDataFetcher],
-        asset: Optional[Asset] = None,
-    ) -> Optional[Decimal]:
+        fetcher: StockDataFetcher | CryptoDataFetcher,
+        asset: Asset | None = None,
+    ) -> Decimal | None:
         """
         Return the current price for the symbol. Uses CurrentPrice from DB if present
         and not older than CURRENT_PRICE_MAX_AGE, otherwise fetches from the fetcher,
@@ -38,14 +37,14 @@ class PriceRepository(AbstractPriceRepository):
         try:
             current = CurrentPrice.objects.filter(symbol=symbol).first()
             if current is not None:
-                now = datetime.now(timezone.utc)
+                now = datetime.now(UTC)
                 updated = current.updated_at
                 if updated.tzinfo is None:
-                    updated = updated.replace(tzinfo=timezone.utc)
+                    updated = updated.replace(tzinfo=UTC)
                 if now - updated <= CURRENT_PRICE_MAX_AGE:
                     return current.price
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning("Failed to read cached current price for %s: %s", symbol, e)
 
         logger.info("Fetching current price from external API: symbol=%s", symbol)
         try:
@@ -60,8 +59,8 @@ class PriceRepository(AbstractPriceRepository):
         currency = "USD"
         try:
             currency = fetcher.get_currency(symbol) or "USD"
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning("Failed to fetch currency for %s, assuming USD: %s", symbol, e)
 
         try:
             CurrentPrice.objects.update_or_create(
@@ -82,9 +81,9 @@ class PriceRepository(AbstractPriceRepository):
         symbol: str,
         start_date: date,
         end_date: date,
-        fetcher: Union[StockDataFetcher, CryptoDataFetcher],
-        asset: Optional[Asset] = None,
-    ) -> Dict[date, Decimal]:
+        fetcher: StockDataFetcher | CryptoDataFetcher,
+        asset: Asset | None = None,
+    ) -> dict[date, Decimal]:
         """
         Return historical closing prices for each day in [start_date, end_date].
         If data is missing or incomplete in the DB, fetches it from the fetcher
@@ -99,8 +98,8 @@ class PriceRepository(AbstractPriceRepository):
         symbol: str,
         start_date: date,
         end_date: date,
-        fetcher: Union[StockDataFetcher, CryptoDataFetcher],
-        asset: Optional[Asset] = None,
+        fetcher: StockDataFetcher | CryptoDataFetcher,
+        asset: Asset | None = None,
     ) -> int:
         """
         Internal: fetch from API when we have no data, or when we're missing
@@ -118,7 +117,7 @@ class PriceRepository(AbstractPriceRepository):
         earliest_in_range = min(existing_dates) if existing_dates else None
         latest_in_range = max(existing_dates) if existing_dates else None
 
-        ranges_to_fetch: List[Tuple[date, date]] = []
+        ranges_to_fetch: list[tuple[date, date]] = []
         if earliest_in_range is None:
             ranges_to_fetch.append((start_date, end_date))
         else:
@@ -154,7 +153,7 @@ class PriceRepository(AbstractPriceRepository):
             if series is None or series.empty:
                 continue
 
-            prices_to_save: List[Dict[str, Optional[Decimal]]] = []
+            prices_to_save: list[dict[str, Decimal | None]] = []
             for ts, close in series.items():
                 day = ts.date() if hasattr(ts, "date") else ts
                 if day in existing_dates or not (fetch_start <= day <= fetch_end):
@@ -175,8 +174,8 @@ class PriceRepository(AbstractPriceRepository):
     def save_prices(
         self,
         symbol: str,
-        prices: List[Dict[str, Optional[Decimal]]],
-        asset: Optional[Asset] = None,
+        prices: list[dict[str, Decimal | None]],
+        asset: Asset | None = None,
     ) -> int:
         """
         Save or update price history for a symbol.
@@ -186,7 +185,7 @@ class PriceRepository(AbstractPriceRepository):
         All rows go in as one bulk upsert: concurrent requests filling the same
         range would otherwise fail on SQLite with "database is locked".
         """
-        rows: Dict[date, PriceHistory] = {}
+        rows: dict[date, PriceHistory] = {}
         for row in prices:
             day = row.get("date")
             if not day:
@@ -226,7 +225,7 @@ class PriceRepository(AbstractPriceRepository):
             date__lte=end_date,
         ).order_by("date")
 
-    def get_latest_date(self, symbol: str) -> Optional[date]:
+    def get_latest_date(self, symbol: str) -> date | None:
         """Return the most recent date we have data for this symbol, or None."""
         latest = (
             PriceHistory.objects.filter(symbol=symbol)
@@ -238,7 +237,7 @@ class PriceRepository(AbstractPriceRepository):
 
     def get_last_close_before(
         self, symbol: str, day: date
-    ) -> Optional[Tuple[date, Decimal]]:
+    ) -> tuple[date, Decimal] | None:
         """Return (date, close) of the newest record older than *day*, or None."""
         return (
             PriceHistory.objects.filter(symbol=symbol, date__lt=day)
@@ -252,7 +251,7 @@ class PriceRepository(AbstractPriceRepository):
         symbol: str,
         start_date: date,
         end_date: date,
-    ) -> Dict[date, Decimal]:
+    ) -> dict[date, Decimal]:
         """Return mapping of date -> close price for the given symbol and range."""
         qs = self.get_by_symbol_and_date_range(symbol, start_date, end_date)
         return {obj.date: obj.close for obj in qs}

@@ -3,17 +3,16 @@ Unit tests for PortfolioSnapshotService.
 """
 from datetime import date
 from decimal import Decimal
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pandas as pd
-from django.test import TestCase
 from django.contrib.auth.models import User
+from django.test import TestCase
 
+from base.infrastructure.interfaces.market_data_fetcher import CryptoDataFetcher, StockDataFetcher
 from base.models import Asset, PriceHistory
-from portfolio.models import Transactions
-from portfolio.models import PortfolioSnapshot
+from portfolio.models import PortfolioSnapshot, Transactions
 from portfolio.services.asset_manager import AssetManager
-from base.infrastructure.interfaces.market_data_fetcher import StockDataFetcher, CryptoDataFetcher
 from portfolio.services.portfolio_snapshots import PortfolioSnapshotService
 
 

@@ -1,5 +1,6 @@
-from django.db import models
 from decimal import Decimal
+
+from django.db import models
 
 
 class Asset(models.Model):
@@ -45,9 +46,8 @@ class Asset(models.Model):
     
     def clean(self):
         from django.core.exceptions import ValidationError
-        if self.asset_type == self.AssetType.STOCKS:
-            if not self.symbol:
-                raise ValidationError({'symbol': 'Symbol is required for stocks'})
+        if self.asset_type == self.AssetType.STOCKS and not self.symbol:
+            raise ValidationError({'symbol': 'Symbol is required for stocks'})
 
 
 class EconomicData(models.Model):

@@ -1,5 +1,5 @@
 # Tests for economic_calendar_service (get_earnings, get_ipo)
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime
 from decimal import Decimal
 from unittest.mock import Mock
 
@@ -18,7 +18,7 @@ class TestGetEarnings(TestCase):
             event_type=EconomicCalendarEvent.EventType.EARNINGS,
             symbol="AAPL",
             name="Apple Inc.",
-            report_date=datetime.now(timezone.utc).date(),
+            report_date=datetime.now(UTC).date(),
             fiscal_date_ending=None,
             estimate=Decimal("1.50"),
             currency="USD",
@@ -57,7 +57,7 @@ class TestGetIPO(TestCase):
             event_type=EconomicCalendarEvent.EventType.IPO,
             symbol="IPO1",
             name="IPO One",
-            report_date=datetime.now(timezone.utc).date(),
+            report_date=datetime.now(UTC).date(),
         )
         fetcher = Mock()
         result = get_ipo(fetcher)

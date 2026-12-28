@@ -35,7 +35,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from io import BytesIO
 from pathlib import Path
-from typing import BinaryIO, List, Optional, Tuple, Union
+from typing import BinaryIO
 
 from openpyxl import load_workbook
 from openpyxl.worksheet.worksheet import Worksheet
@@ -44,7 +44,7 @@ from portfolio.services.transaction_import_service import NormalizedTransactionI
 
 logger = logging.getLogger(__name__)
 
-FileArg = Union[str, Path, BytesIO, BinaryIO]
+FileArg = str | Path | BytesIO | BinaryIO
 
 _REQUIRED_HEADERS = frozenset({"time", "operation", "coin", "change"})
 _OPTIONAL_HEADERS = frozenset({"account"})
@@ -118,8 +118,8 @@ class _Leg:
 def parse_binance_transaction_history_xlsx(
     file: FileArg,
     *,
-    sheet_name: Optional[str] = None,
-) -> List[NormalizedTransactionImportRow]:
+    sheet_name: str | None = None,
+) -> list[NormalizedTransactionImportRow]:
     """
     Read a Binance Transaction History ``.xlsx`` statement and return rows for
     buy/sell trades reconstructed from their ledger legs.
@@ -135,7 +135,7 @@ def parse_binance_transaction_history_xlsx(
     finally:
         wb.close()
 
-    out: List[NormalizedTransactionImportRow] = []
+    out: list[NormalizedTransactionImportRow] = []
     out.extend(_rows_from_fiat_trades(legs))
     out.extend(_rows_from_spot_trades(legs))
     out.extend(_rows_from_converts(legs))
@@ -143,7 +143,7 @@ def parse_binance_transaction_history_xlsx(
     return out
 
 
-def _locate_ledger(wb, sheet_name: Optional[str]) -> Tuple[Worksheet, int, dict]:
+def _locate_ledger(wb, sheet_name: str | None) -> tuple[Worksheet, int, dict]:
     if sheet_name:
         target = sheet_name.casefold().strip()
         candidates = [wb[n] for n in wb.sheetnames if n.casefold().strip() == target]
@@ -164,7 +164,7 @@ def _locate_ledger(wb, sheet_name: Optional[str]) -> Tuple[Worksheet, int, dict]
     )
 
 
-def _find_header_row(ws: Worksheet) -> Tuple[Optional[int], Optional[dict]]:
+def _find_header_row(ws: Worksheet) -> tuple[int | None, dict | None]:
     max_scan = 80
     for idx, row in enumerate(ws.iter_rows(min_row=1, max_row=max_scan), start=1):
         lowered_set = frozenset(
@@ -186,7 +186,7 @@ def _find_header_row(ws: Worksheet) -> Tuple[Optional[int], Optional[dict]]:
     return None, None
 
 
-def _parse_binance_number(raw) -> Optional[float]:
+def _parse_binance_number(raw) -> float | None:
     if raw is None:
         return None
     if isinstance(raw, (int, float)) and not isinstance(raw, bool):
@@ -208,7 +208,7 @@ def _parse_binance_number(raw) -> Optional[float]:
         return None
 
 
-def _parse_ledger_datetime(raw) -> Optional[datetime]:
+def _parse_ledger_datetime(raw) -> datetime | None:
     if raw is None:
         return None
     if isinstance(raw, datetime):
@@ -224,13 +224,13 @@ def _parse_ledger_datetime(raw) -> Optional[datetime]:
     return None
 
 
-def _get_cell(row_values: List, col_idx: Optional[int]):
+def _get_cell(row_values: list, col_idx: int | None):
     if col_idx is None or col_idx >= len(row_values):
         return None
     return row_values[col_idx]
 
 
-def _cash_currency(coin: str) -> Optional[str]:
+def _cash_currency(coin: str) -> str | None:
     """Return the currency code if ``coin`` is cash-like (stablecoin/fiat), else None."""
     if coin in _STABLECOIN_CURRENCY:
         return _STABLECOIN_CURRENCY[coin]
@@ -243,8 +243,8 @@ def _collect_trade_legs(
     ws: Worksheet,
     header_row_idx: int,
     col_map: dict,
-) -> List[_Leg]:
-    legs: List[_Leg] = []
+) -> list[_Leg]:
+    legs: list[_Leg] = []
     excel_row = header_row_idx
     for row in ws.iter_rows(min_row=header_row_idx + 1):
         excel_row += 1
@@ -292,13 +292,13 @@ def _collect_trade_legs(
     return legs
 
 
-def _make_row(
+def _make_row(  # noqa: PLR0913
     *,
     side: str,
     coin: str,
     quantity: float,
-    price: Optional[float],
-    currency: Optional[str],
+    price: float | None,
+    currency: str | None,
     moment: datetime,
     excel_row: int,
     id_suffix: str,
@@ -326,9 +326,9 @@ def _make_row(
 
 def _match_fiat_leg(
     crypto_leg: _Leg,
-    fiat_legs: List[_Leg],
+    fiat_legs: list[_Leg],
     used: set,
-) -> Optional[_Leg]:
+) -> _Leg | None:
     best_idx = None
     best_delta = None
     for idx, fiat in enumerate(fiat_legs):
@@ -350,17 +350,17 @@ def _match_fiat_leg(
     return fiat_legs[best_idx]
 
 
-def _rows_from_fiat_trades(legs: List[_Leg]) -> List[NormalizedTransactionImportRow]:
+def _rows_from_fiat_trades(legs: list[_Leg]) -> list[NormalizedTransactionImportRow]:
     # For buys the crypto leg is the positive change (asset received) and the
     # fiat leg is negative (money spent); for sells the signs are flipped.
-    out: List[NormalizedTransactionImportRow] = []
+    out: list[NormalizedTransactionImportRow] = []
     for side, operations, crypto_sign in (
         ("BUY", _FIAT_BUY_OPERATIONS, 1),
         ("SELL", _FIAT_SELL_OPERATIONS, -1),
     ):
-        side_legs = [l for l in legs if l.operation_key in operations]
-        crypto_legs = [l for l in side_legs if l.change * crypto_sign > 0]
-        fiat_legs = [l for l in side_legs if l.change * crypto_sign < 0]
+        side_legs = [leg for leg in legs if leg.operation_key in operations]
+        crypto_legs = [leg for leg in side_legs if leg.change * crypto_sign > 0]
+        fiat_legs = [leg for leg in side_legs if leg.change * crypto_sign < 0]
         used: set = set()
         for crypto_leg in crypto_legs:
             if _cash_currency(crypto_leg.coin):
@@ -373,8 +373,8 @@ def _rows_from_fiat_trades(legs: List[_Leg]) -> List[NormalizedTransactionImport
                 continue
             quantity = abs(crypto_leg.change)
             fiat_leg = _match_fiat_leg(crypto_leg, fiat_legs, used)
-            price: Optional[float] = None
-            currency: Optional[str] = None
+            price: float | None = None
+            currency: str | None = None
             if fiat_leg is not None:
                 price = abs(fiat_leg.change) / quantity
                 currency = _cash_currency(fiat_leg.coin) or fiat_leg.coin
@@ -407,7 +407,7 @@ def _rows_from_fiat_trades(legs: List[_Leg]) -> List[NormalizedTransactionImport
 # exact timestamp; aggregate multi-fill legs into one row per base coin.
 # ---------------------------------------------------------------------------
 
-def _rows_from_spot_trades(legs: List[_Leg]) -> List[NormalizedTransactionImportRow]:
+def _rows_from_spot_trades(legs: list[_Leg]) -> list[NormalizedTransactionImportRow]:  # noqa: C901
     groups = defaultdict(lambda: {"base": [], "quote": []})
     for leg in legs:
         mapped = _SPOT_OPERATIONS.get(leg.operation_key)
@@ -416,13 +416,13 @@ def _rows_from_spot_trades(legs: List[_Leg]) -> List[NormalizedTransactionImport
         side, role = mapped
         groups[(leg.account, leg.moment, side)][role].append(leg)
 
-    out: List[NormalizedTransactionImportRow] = []
+    out: list[NormalizedTransactionImportRow] = []
     for (account, moment, side), roles in groups.items():
         base_legs, quote_legs = roles["base"], roles["quote"]
         if not base_legs:
             continue
-        base_coins = {l.coin for l in base_legs}
-        quote_coins = {l.coin for l in quote_legs}
+        base_coins = {leg.coin for leg in base_legs}
+        quote_coins = {leg.coin for leg in quote_legs}
 
         # Price is only unambiguous when the group is a single trading pair.
         priced = len(base_coins) == 1 and len(quote_coins) == 1
@@ -437,27 +437,27 @@ def _rows_from_spot_trades(legs: List[_Leg]) -> List[NormalizedTransactionImport
             )
 
         for coin in sorted(base_coins):
-            coin_legs = [l for l in base_legs if l.coin == coin]
+            coin_legs = [leg for leg in base_legs if leg.coin == coin]
             if _cash_currency(coin):
                 logger.debug(
                     "Binance import: skip rows %r — %s of cash-like coin %s",
-                    [l.excel_row for l in coin_legs],
+                    [leg.excel_row for leg in coin_legs],
                     side,
                     coin,
                 )
                 continue
-            quantity = sum(abs(l.change) for l in coin_legs)
+            quantity = sum(abs(leg.change) for leg in coin_legs)
             if quantity <= 0:
                 continue
-            price: Optional[float] = None
-            currency: Optional[str] = None
+            price: float | None = None
+            currency: str | None = None
             if priced:
                 quote_coin = next(iter(quote_coins))
                 currency = _cash_currency(quote_coin)
                 if currency is not None:
-                    total_quote = sum(abs(l.change) for l in quote_legs)
+                    total_quote = sum(abs(leg.change) for leg in quote_legs)
                     price = total_quote / quantity
-            first = min(coin_legs, key=lambda l: l.excel_row)
+            first = min(coin_legs, key=lambda leg: leg.excel_row)
             id_suffix = (
                 first.raw_change
                 if len(coin_legs) == 1
@@ -485,10 +485,10 @@ def _rows_from_spot_trades(legs: List[_Leg]) -> List[NormalizedTransactionImport
         if priced and quote_legs:
             quote_coin = next(iter(quote_coins))
             if _cash_currency(quote_coin) is None:
-                quote_coin_legs = [l for l in quote_legs if l.coin == quote_coin]
-                quantity = sum(abs(l.change) for l in quote_coin_legs)
+                quote_coin_legs = [leg for leg in quote_legs if leg.coin == quote_coin]
+                quantity = sum(abs(leg.change) for leg in quote_coin_legs)
                 if quantity > 0:
-                    first = min(quote_coin_legs, key=lambda l: l.excel_row)
+                    first = min(quote_coin_legs, key=lambda leg: leg.excel_row)
                     id_suffix = (
                         first.raw_change
                         if len(quote_coin_legs) == 1
@@ -516,22 +516,22 @@ def _rows_from_spot_trades(legs: List[_Leg]) -> List[NormalizedTransactionImport
 # a SELL of the outgoing coin and/or a BUY of the incoming coin.
 # ---------------------------------------------------------------------------
 
-def _rows_from_converts(legs: List[_Leg]) -> List[NormalizedTransactionImportRow]:
+def _rows_from_converts(legs: list[_Leg]) -> list[NormalizedTransactionImportRow]:
     groups = defaultdict(list)
     for leg in legs:
         if leg.operation_key == _CONVERT_OPERATION:
             groups[(leg.account, leg.moment)].append(leg)
 
-    out: List[NormalizedTransactionImportRow] = []
+    out: list[NormalizedTransactionImportRow] = []
     for (account, moment), group in groups.items():
-        negatives = [l for l in group if l.change < 0]
-        positives = [l for l in group if l.change > 0]
+        negatives = [leg for leg in group if leg.change < 0]
+        positives = [leg for leg in group if leg.change > 0]
         if len(negatives) != 1 or len(positives) != 1:
             logger.debug(
                 "Binance import: skip convert group at %s (%s) — unexpected legs %r",
                 moment,
                 account,
-                [l.excel_row for l in group],
+                [leg.excel_row for leg in group],
             )
             continue
         neg, pos = negatives[0], positives[0]

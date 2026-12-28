@@ -1,17 +1,19 @@
 import json
 import os
+
 import django
 from django.conf import settings
 
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'backend.settings')
 
 django.setup()
-from base.serializers import AssetSerializer
 from base.models import Asset
+from base.serializers import AssetSerializer
+
 
 def updateFromXTB():
     file_path = os.path.join(settings.STATIC_ROOT, 'xtbSymbols.json')
-    with open(file_path, 'r') as file:
+    with open(file_path) as file:
         data = json.load(file)
         for i in data:
             serializer = AssetSerializer(data={'symbol':i['symbol'], 'name': i['description'], 'asset_type':'stocks'})
@@ -24,7 +26,7 @@ def updateFromXTB():
 
 def populateMajorStocks():
     file_path = os.path.join(settings.STATIC_ROOT, 'majorStocks.json')
-    with open(file_path, 'r') as file:
+    with open(file_path) as file:
         data = json.load(file)
         added_count = 0
         skipped_count = 0

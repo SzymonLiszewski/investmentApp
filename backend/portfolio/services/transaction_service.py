@@ -1,7 +1,6 @@
 import logging
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Optional, Tuple, Union
 
 import pandas as pd
 from django.db import transaction
@@ -10,8 +9,8 @@ from rest_framework import serializers
 from base.infrastructure.db import PriceRepository
 from base.models import Asset
 from base.serializers import AssetSerializer
-from base.services import get_default_stock_fetcher, get_default_crypto_fetcher
-from portfolio.models import UserAsset, PortfolioSnapshot, Transactions
+from base.services import get_default_crypto_fetcher, get_default_stock_fetcher
+from portfolio.models import PortfolioSnapshot, Transactions, UserAsset
 from portfolio.services.asset_manager import AssetManager
 from portfolio.services.currency_converter import CurrencyConverter
 from portfolio.services.portfolio_snapshots import PortfolioSnapshotService
@@ -26,7 +25,7 @@ _ASSET_FIELDS = (
 )
 
 
-def get_or_create_asset(
+def get_or_create_asset(  # noqa: C901, PLR0913
     symbol=None,
     name=None,
     asset_type=None,
@@ -119,9 +118,9 @@ def get_target_currency_for_user(user) -> str:
 
 
 def _get_price_at_date(
-    price_series: Optional[pd.Series],
+    price_series: pd.Series | None,
     target_date: date,
-) -> Optional[float]:
+) -> float | None:
     """
     Return the Close price on target_date, or the most recent earlier trading day,
     or the nearest next trading day if no earlier data exists.
@@ -166,7 +165,7 @@ def resolve_price_for_date(
     target_date: date,
     stock_fetcher=None,
     crypto_fetcher=None,
-) -> Optional[Decimal]:
+) -> Decimal | None:
     """
     Resolve missing transaction price using PriceRepository (DB + fetcher):
     closing price for the given symbol on the given date. Fetches several days
@@ -191,17 +190,17 @@ def resolve_price_for_date(
     return _get_price_at_date(series, target_date)
 
 
-def resolve_price_and_currency(
+def resolve_price_and_currency(  # noqa: PLR0913
     user,
     asset,
     *,
-    symbol: Optional[str],
-    asset_type: Optional[str],
+    symbol: str | None,
+    asset_type: str | None,
     trade_date: date,
-    price_value: Optional[Union[float, Decimal]],
+    price_value: float | Decimal | None,
     stock_fetcher=None,
     crypto_fetcher=None,
-) -> Tuple[Optional[Decimal], Optional[str]]:
+) -> tuple[Decimal | None, str | None]:
     """
     Return (price, currency) for a new transaction. A missing price of a stock or
     cryptocurrency is taken from market data and converted to the user's snapshot

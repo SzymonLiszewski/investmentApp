@@ -19,7 +19,7 @@ os.environ.setdefault("USE_MOCK_DATA_FETCHER", "true")
 # The e2e assertions expect the same price on every day
 os.environ.setdefault("MOCK_PRICE_VOLATILITY", "0")
 
-from .settings import *  
+from .settings import *
 
 DATABASES = {
     "default": {

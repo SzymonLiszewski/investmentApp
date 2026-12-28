@@ -3,7 +3,6 @@ Bond value and accrued interest for the bond calculator.
 """
 from datetime import date
 from decimal import Decimal
-from typing import Optional
 
 from portfolio.services.calculators import BondCalculator
 
@@ -29,8 +28,8 @@ def calculate_bond_value(
     terms: dict,
     quantity: Decimal,
     purchase_date: date,
-    projected_inflation: Optional[Decimal] = None,
-) -> Optional[dict]:
+    projected_inflation: Decimal | None = None,
+) -> dict | None:
     """Return the calculator result, or None if the bond cannot be valued."""
     asset_data = {**terms, 'quantity': quantity, 'purchase_date': purchase_date}
     calculator = BondCalculator(projected_inflation=projected_inflation)

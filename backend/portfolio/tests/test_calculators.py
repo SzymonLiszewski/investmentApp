@@ -1,13 +1,14 @@
 """
 Unit tests for asset calculators.
 """
-from django.test import SimpleTestCase, TestCase
-from unittest.mock import Mock, patch
-from decimal import Decimal
 from datetime import date
+from decimal import Decimal
+from unittest.mock import Mock, patch
 
-from portfolio.services.calculators import StockCalculator, BondCalculator, CryptoCalculator
-from base.infrastructure.interfaces.market_data_fetcher import StockDataFetcher, CryptoDataFetcher
+from django.test import SimpleTestCase, TestCase
+
+from base.infrastructure.interfaces.market_data_fetcher import CryptoDataFetcher, StockDataFetcher
+from portfolio.services.calculators import BondCalculator, CryptoCalculator, StockCalculator
 from portfolio.services.currency_converter import CurrencyConverter
 
 

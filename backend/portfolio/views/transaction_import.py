@@ -1,3 +1,4 @@
+import contextlib
 import logging
 
 from rest_framework import status
@@ -36,10 +37,8 @@ class XtbCashOperationsImportView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        try:
+        with contextlib.suppress(AttributeError, OSError):
             upload.seek(0)
-        except (AttributeError, OSError):
-            pass
 
         try:
             rows = parse_xtb_cash_operations_xlsx(upload)
@@ -96,10 +95,8 @@ class BinanceTransactionHistoryImportView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        try:
+        with contextlib.suppress(AttributeError, OSError):
             upload.seek(0)
-        except (AttributeError, OSError):
-            pass
 
         try:
             rows = parse_binance_transaction_history_xlsx(upload)

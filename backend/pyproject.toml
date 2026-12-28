@@ -50,3 +50,44 @@ ml = [
 [tool.uv]
 # An application, not a library: install the dependencies only.
 package = false
+
+[dependency-groups]
+dev = [
+    "ruff==0.17.8",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = ["migrations"]
+
+[tool.ruff.lint]
+select = [
+    "E4", "E7", "E9", "F",  # pycodestyle and Pyflakes: likely errors
+    "I",        # import order
+    "B",        # common pitfalls
+    "UP",       # modern syntax
+    "DJ",       # Django
+    "C4",       # comprehensions
+    "SIM",      # simplifications
+    "S110",     # try/except/pass
+    "RUF100",   # unused noqa
+    "C901",     # function complexity
+    "PLR0913",  # number of parameters
+    "PLR0915",  # number of statements
+]
+ignore = [
+    "DJ001",  # null=True on text fields: fixing it needs migrations
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.pylint]
+max-args = 7
+max-statements = 50
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]  # re-exports
+"backend/settings_*.py" = ["E402", "F403"]  # env defaults are set before the star import
+"updateStockDb.py" = ["E402"]  # imports after django.setup()

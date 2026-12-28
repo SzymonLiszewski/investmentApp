@@ -1,14 +1,13 @@
 """
 Read-only queries for assets.
 """
-from typing import Optional
 
 from django.db.models import Case, IntegerField, Q, Value, When
 
 from base.models import Asset
 
 
-def search_assets(query: str, asset_type: Optional[str] = None, limit: int = 20):
+def search_assets(query: str, asset_type: str | None = None, limit: int = 20):
     """
     Assets whose symbol or name contains `query` (case-insensitive), best match
     first: exact symbol, then symbol prefix, then name prefix, then the rest.

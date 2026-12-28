@@ -3,8 +3,8 @@ import re
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
-from .models import Asset, EconomicData
 
+from .models import Asset, EconomicData
 
 MIN_PASSWORD_LENGTH = 8
 
@@ -66,9 +66,8 @@ class AssetSerializer(serializers.ModelSerializer):
     def validate(self, data):
         asset_type = data.get('asset_type', Asset.AssetType.STOCKS)
         
-        if asset_type == Asset.AssetType.STOCKS:
-            if not data.get('symbol'):
-                raise serializers.ValidationError({'symbol': 'Symbol is required for stocks'})
+        if asset_type == Asset.AssetType.STOCKS and not data.get('symbol'):
+            raise serializers.ValidationError({'symbol': 'Symbol is required for stocks'})
         
         return data
 

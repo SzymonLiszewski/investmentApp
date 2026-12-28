@@ -6,11 +6,11 @@ yfinance when no fetcher is provided (backward compatibility).
 """
 import logging
 from datetime import date
-from typing import Optional, TYPE_CHECKING
+from decimal import Decimal
+from typing import TYPE_CHECKING, Optional
 
 import pandas as pd
 import yfinance as yf
-from decimal import Decimal
 
 if TYPE_CHECKING:
     from base.infrastructure.interfaces.market_data_fetcher import FXDataFetcher
@@ -52,7 +52,7 @@ class CurrencyConverter:
         amount: Decimal,
         from_currency: str,
         to_currency: str,
-    ) -> Optional[Decimal]:
+    ) -> Decimal | None:
         """
         Convert *amount* from one currency to another.
 
@@ -77,7 +77,7 @@ class CurrencyConverter:
         self,
         from_currency: str,
         to_currency: str,
-    ) -> Optional[Decimal]:
+    ) -> Decimal | None:
         """
         Get the exchange rate between two currencies.
 
@@ -95,7 +95,7 @@ class CurrencyConverter:
 
     def _get_cached_rate(
         self, from_currency: str, to_currency: str,
-    ) -> Optional[Decimal]:
+    ) -> Decimal | None:
         """Return cached rate or fetch and cache it."""
         cache_key = f"{from_currency}_{to_currency}"
         if cache_key in self._cache:
@@ -108,7 +108,7 @@ class CurrencyConverter:
 
     def _fetch_rate(
         self, from_currency: str, to_currency: str,
-    ) -> Optional[Decimal]:
+    ) -> Decimal | None:
         """Fetch the current exchange rate (via fetcher when set, else yfinance)."""
         fetcher = self._get_fx_fetcher()
         if fetcher is not None:
@@ -134,7 +134,7 @@ class CurrencyConverter:
         to_currency: str,
         start_date: date,
         end_date: date,
-    ) -> Optional[pd.Series]:
+    ) -> pd.Series | None:
         """
         Return a Series of exchange rates so that amount_from * rate = amount_to.
         Index: DatetimeIndex (dates). Returns None if fetcher is unavailable or fails.

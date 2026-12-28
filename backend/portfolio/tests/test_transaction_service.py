@@ -163,8 +163,7 @@ class RecordTransactionTests(TestCase):
         with patch(
             "portfolio.services.transaction_service.update_user_asset",
             side_effect=RuntimeError("boom"),
-        ):
-            with self.assertRaises(RuntimeError):
-                self._record()
+        ), self.assertRaises(RuntimeError):
+            self._record()
 
         self.assertEqual(Transactions.objects.count(), 0)

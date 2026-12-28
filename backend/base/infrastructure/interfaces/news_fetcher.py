@@ -2,7 +2,6 @@
 Abstract base class for fetching news.
 """
 from abc import ABC, abstractmethod
-from typing import Dict, List
 
 
 class NewsFetcher(ABC):
@@ -12,7 +11,7 @@ class NewsFetcher(ABC):
     """
 
     @abstractmethod
-    def get_news(self, query: str, count: int = 5) -> List[Dict]:
+    def get_news(self, query: str, count: int = 5) -> list[dict]:
         """
         Fetch news articles for the given query.
 

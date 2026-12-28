@@ -1,15 +1,16 @@
 from datetime import date, datetime, timedelta
 
-from rest_framework.response import Response
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+
+from base.infrastructure.db import PriceRepository
+from base.services import get_default_news_fetchers, get_default_stock_fetcher
 
 from .selectors.forecasts import get_stored_sarima_forecast
 from .services.predictions import model_start_date, sarima_forecast
 from .services.regression_model import predict_with_regression
 from .services.sentiment import analyze_sentiment
-from base.infrastructure.db import PriceRepository
-from base.services import get_default_stock_fetcher, get_default_news_fetchers
 
 
 @api_view(['GET'])

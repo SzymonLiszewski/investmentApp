@@ -4,11 +4,10 @@ from decimal import Decimal
 from unittest.mock import Mock
 
 import pandas as pd
-
 from django.test import TestCase
 
-from base.infrastructure.interfaces.market_data_fetcher import StockDataFetcher
 from base.infrastructure.db.price_repository import PriceRepository
+from base.infrastructure.interfaces.market_data_fetcher import StockDataFetcher
 from base.models import PriceHistory
 
 

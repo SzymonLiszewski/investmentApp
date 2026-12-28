@@ -2,14 +2,13 @@ import logging
 import os
 import threading
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import joblib
 import pandas as pd
+from django.conf import settings
 from sklearn.linear_model import LinearRegression
 from sklearn.preprocessing import StandardScaler
-
-from django.conf import settings
 
 from analytics.services.feature_engineering import (
     FEATURE_COLUMNS,
@@ -58,7 +57,7 @@ def train_and_save_regression_model(history_days: int = 1825) -> dict:
         "model": model,
         "scaler": scaler,
         "feature_columns": FEATURE_COLUMNS,
-        "trained_at": datetime.now(timezone.utc).isoformat(),
+        "trained_at": datetime.now(UTC).isoformat(),
         "symbol": INDEX_SYMBOL,
         "n_samples": len(y),
     }

@@ -1,11 +1,11 @@
+from .economic_calendar import AlphaVantageEconomicCalendarFetcher, NoOpEconomicCalendarFetcher
+from .mock_fetchers import MockEconomicCalendarFetcher, MockNewsFetcher
+from .news_fetchers import NewsDataNewsFetcher, YahooNewsFetcher
 from .yfinance_fetchers import (
-    YfinanceStockDataFetcher,
     YfinanceCryptoDataFetcher,
     YfinanceFXDataFetcher,
+    YfinanceStockDataFetcher,
 )
-from .news_fetchers import YahooNewsFetcher, NewsDataNewsFetcher
-from .economic_calendar import NoOpEconomicCalendarFetcher, AlphaVantageEconomicCalendarFetcher
-from .mock_fetchers import MockNewsFetcher, MockEconomicCalendarFetcher
 
 __all__ = [
     'YfinanceStockDataFetcher',

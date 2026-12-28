@@ -2,20 +2,23 @@
 Yfinance implementations of data fetcher abstractions.
 """
 import logging
+from collections import defaultdict
 from datetime import date, timedelta
-from typing import Dict, List, Optional, Any, Tuple
 from decimal import Decimal
+from typing import Any
 
 import pandas as pd
 import yfinance as yf
 
-from collections import defaultdict
-
-from base.infrastructure.interfaces.market_data_fetcher import StockDataFetcher, CryptoDataFetcher, FXDataFetcher
+from base.infrastructure.interfaces.market_data_fetcher import (
+    CryptoDataFetcher,
+    FXDataFetcher,
+    StockDataFetcher,
+)
 
 logger = logging.getLogger(__name__)
 
-_RAW_BROKER_STOCK_SUFFIX_TO_YAHOO: Dict[str, str] = {
+_RAW_BROKER_STOCK_SUFFIX_TO_YAHOO: dict[str, str] = {
     ".LSE": ".L",
     ".UK": ".L",
     ".LN": ".L",
@@ -30,7 +33,7 @@ _RAW_BROKER_STOCK_SUFFIX_TO_YAHOO: Dict[str, str] = {
     ".XETRA": ".DE",
     ".GER": ".DE",
 }
-_BROKER_TO_YAHOO_SUFFIX_ORDERED: Tuple[Tuple[str, str], ...] = tuple(
+_BROKER_TO_YAHOO_SUFFIX_ORDERED: tuple[tuple[str, str], ...] = tuple(
     sorted(_RAW_BROKER_STOCK_SUFFIX_TO_YAHOO.items(), key=lambda kv: len(kv[0]), reverse=True)
 )
 
@@ -61,7 +64,7 @@ class YfinanceStockDataFetcher(StockDataFetcher):
     def __init__(self):
         self._cache = {}
 
-    def get_current_price(self, symbol: str) -> Optional[Decimal]:
+    def get_current_price(self, symbol: str) -> Decimal | None:
         try:
             yf_sym = normalize_stock_symbol_for_yfinance(symbol)
             ticker = yf.Ticker(yf_sym)
@@ -78,7 +81,7 @@ class YfinanceStockDataFetcher(StockDataFetcher):
             logger.warning("Error fetching price for %s: %s", symbol, e)
             return None
 
-    def get_stock_info(self, symbol: str) -> Optional[Dict[str, Any]]:
+    def get_stock_info(self, symbol: str) -> dict[str, Any] | None:
         try:
             yf_sym = normalize_stock_symbol_for_yfinance(symbol)
             ticker = yf.Ticker(yf_sym)
@@ -96,7 +99,7 @@ class YfinanceStockDataFetcher(StockDataFetcher):
             logger.warning("Error fetching info for %s: %s", symbol, e)
             return None
 
-    def get_currency(self, symbol: str) -> Optional[str]:
+    def get_currency(self, symbol: str) -> str | None:
         try:
             yf_sym = normalize_stock_symbol_for_yfinance(symbol)
             ticker = yf.Ticker(yf_sym)
@@ -108,13 +111,13 @@ class YfinanceStockDataFetcher(StockDataFetcher):
 
     def get_historical_prices(
         self,
-        symbols: List[str],
+        symbols: list[str],
         start_date: date,
         end_date: date,
-    ) -> Dict[str, pd.Series]:
+    ) -> dict[str, pd.Series]:
         if not symbols:
             return {}
-        yf_to_origs: Dict[str, List[str]] = defaultdict(list)
+        yf_to_origs: dict[str, list[str]] = defaultdict(list)
         for sym in symbols:
             yf_sym = normalize_stock_symbol_for_yfinance(sym)
             yf_to_origs[yf_sym].append(sym)
@@ -141,7 +144,7 @@ class YfinanceStockDataFetcher(StockDataFetcher):
             close.columns = close.columns.get_level_values(-1)
         close.index = pd.to_datetime(close.index).date
         close = close.ffill()
-        result: Dict[str, pd.Series] = {}
+        result: dict[str, pd.Series] = {}
         for yf_sym, orig_syms in yf_to_origs.items():
             if yf_sym not in close.columns:
                 continue
@@ -264,7 +267,7 @@ class YfinanceCryptoDataFetcher(CryptoDataFetcher):
             return symbol
         return f"{symbol}-USD"
 
-    def get_current_price(self, symbol: str) -> Optional[Decimal]:
+    def get_current_price(self, symbol: str) -> Decimal | None:
         try:
             yf_symbol = self._yfinance_symbol(symbol)
             ticker = yf.Ticker(yf_symbol)
@@ -281,7 +284,7 @@ class YfinanceCryptoDataFetcher(CryptoDataFetcher):
             logger.warning("Error fetching crypto price for %s: %s", symbol, e)
             return None
 
-    def get_currency(self, symbol: str) -> Optional[str]:
+    def get_currency(self, symbol: str) -> str | None:
         try:
             if '-' in symbol:
                 return symbol.split('-')[-1].upper()
@@ -292,13 +295,13 @@ class YfinanceCryptoDataFetcher(CryptoDataFetcher):
 
     def get_historical_prices(
         self,
-        symbols: List[str],
+        symbols: list[str],
         start_date: date,
         end_date: date,
-    ) -> Dict[str, pd.Series]:
+    ) -> dict[str, pd.Series]:
         if not symbols:
             return {}
-        yf_to_orig: Dict[str, str] = {}
+        yf_to_orig: dict[str, str] = {}
         for sym in symbols:
             yf_to_orig[self._yfinance_symbol(sym)] = sym
         yf_symbols = list(yf_to_orig.keys())
@@ -324,7 +327,7 @@ class YfinanceCryptoDataFetcher(CryptoDataFetcher):
             close.columns = close.columns.get_level_values(-1)
         close.index = pd.to_datetime(close.index).date
         close = close.ffill()
-        result: Dict[str, pd.Series] = {}
+        result: dict[str, pd.Series] = {}
         for yf_sym, orig_sym in yf_to_orig.items():
             if yf_sym in close.columns:
                 result[orig_sym] = close[yf_sym].dropna()
@@ -340,7 +343,7 @@ class YfinanceFXDataFetcher(FXDataFetcher):
         to_currency: str,
         start_date: date,
         end_date: date,
-    ) -> Optional[pd.Series]:
+    ) -> pd.Series | None:
         if from_currency == to_currency:
             idx = pd.date_range(start=start_date, end=end_date, freq='D')
             return pd.Series(1.0, index=pd.DatetimeIndex(idx))
@@ -387,7 +390,7 @@ class YfinanceFXDataFetcher(FXDataFetcher):
             logger.warning("Failed to fetch historical FX %s→%s: %s", from_currency, to_currency, e)
         return None
 
-    def get_current_rate(self, from_currency: str, to_currency: str) -> Optional[Decimal]:
+    def get_current_rate(self, from_currency: str, to_currency: str) -> Decimal | None:
         if from_currency == to_currency:
             return Decimal('1')
         for ticker_symbol in (f"{from_currency}{to_currency}=X", f"{to_currency}{from_currency}=X"):

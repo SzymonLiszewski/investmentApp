@@ -1,12 +1,11 @@
 from datetime import timedelta
-from typing import List, Optional
 
 from django.utils import timezone
 
 from analytics.models import SarimaForecast
 
 
-def get_stored_sarima_forecast(symbol: str, max_age_days: int = 7) -> Optional[List[dict]]:
+def get_stored_sarima_forecast(symbol: str, max_age_days: int = 7) -> list[dict] | None:
     """Return stored SARIMA forecast rows for the symbol, or None when absent
     or older than max_age_days (stale forecasts should be recomputed on demand)."""
     rows = list(

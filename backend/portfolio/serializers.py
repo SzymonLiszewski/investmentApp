@@ -1,7 +1,10 @@
-from rest_framework import serializers
-from .models import Transactions, WatchlistItem
-from base.models import Asset
 from decimal import Decimal
+
+from rest_framework import serializers
+
+from base.models import Asset
+
+from .models import Transactions, WatchlistItem
 
 
 class TransactionSerializer(serializers.ModelSerializer):
@@ -43,21 +46,18 @@ class TransactionSerializer(serializers.ModelSerializer):
         asset_type = data.get('asset_type')
         if asset_type == 'bonds':
             interest_rate_type = data.get('interest_rate_type')
-            if interest_rate_type == 'fixed':
-                if not data.get('interest_rate'):
-                    raise serializers.ValidationError({
-                        'interest_rate': 'Interest rate is required for fixed rate bonds'
-                    })
-            elif interest_rate_type == 'variable_wibor':
-                if data.get('wibor_margin') is None:
-                    raise serializers.ValidationError({
-                        'wibor_margin': 'WIBOR margin is required for variable rate bonds'
-                    })
-            elif interest_rate_type == 'indexed_inflation':
-                if data.get('inflation_margin') is None:
-                    raise serializers.ValidationError({
-                        'inflation_margin': 'Inflation margin is required for inflation-indexed bonds'
-                    })
+            if interest_rate_type == 'fixed' and not data.get('interest_rate'):
+                raise serializers.ValidationError({
+                    'interest_rate': 'Interest rate is required for fixed rate bonds'
+                })
+            elif interest_rate_type == 'variable_wibor' and data.get('wibor_margin') is None:
+                raise serializers.ValidationError({
+                    'wibor_margin': 'WIBOR margin is required for variable rate bonds'
+                })
+            elif interest_rate_type == 'indexed_inflation' and data.get('inflation_margin') is None:
+                raise serializers.ValidationError({
+                    'inflation_margin': 'Inflation margin is required for inflation-indexed bonds'
+                })
         return data
 
     def create(self, validated_data):

@@ -7,10 +7,10 @@ this module validates, resolves assets and prices, persists ``Transactions``, an
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
-from typing import List, Optional, Sequence, Tuple
 
 from django.contrib.auth.models import User
 from django.db import IntegrityError
@@ -35,44 +35,44 @@ class NormalizedTransactionImportRow:
 
     transaction_type: str
     quantity: float
-    price: Optional[float]
+    price: float | None
     trade_date: date
-    source_row_index: Optional[int] = None
-    currency: Optional[str] = None
-    external_id: Optional[str] = None
-    product_id: Optional[int] = None
-    symbol: Optional[str] = None
-    name: Optional[str] = None
-    asset_type: Optional[str] = None
-    bond_type: Optional[str] = None
-    bond_series: Optional[str] = None
-    maturity_date: Optional[date] = None
-    interest_rate_type: Optional[str] = None
-    interest_rate: Optional[Decimal] = None
-    wibor_margin: Optional[Decimal] = None
-    inflation_margin: Optional[Decimal] = None
-    base_interest_rate: Optional[Decimal] = None
-    face_value: Optional[Decimal] = None
+    source_row_index: int | None = None
+    currency: str | None = None
+    external_id: str | None = None
+    product_id: int | None = None
+    symbol: str | None = None
+    name: str | None = None
+    asset_type: str | None = None
+    bond_type: str | None = None
+    bond_series: str | None = None
+    maturity_date: date | None = None
+    interest_rate_type: str | None = None
+    interest_rate: Decimal | None = None
+    wibor_margin: Decimal | None = None
+    inflation_margin: Decimal | None = None
+    base_interest_rate: Decimal | None = None
+    face_value: Decimal | None = None
 
 
 @dataclass
 class TransactionImportRowOutcome:
-    source_row_index: Optional[int]
+    source_row_index: int | None
     status: str  # "created" | "skipped_duplicate" | "error"
-    transaction_id: Optional[int] = None
-    message: Optional[str] = None
+    transaction_id: int | None = None
+    message: str | None = None
 
 
 @dataclass
 class TransactionImportResult:
-    outcomes: List[TransactionImportRowOutcome] = field(default_factory=list)
+    outcomes: list[TransactionImportRowOutcome] = field(default_factory=list)
 
     @property
     def created_count(self) -> int:
         return sum(1 for o in self.outcomes if o.status == "created")
 
 
-def _normalize_external_id(raw: Optional[str]) -> Optional[str]:
+def _normalize_external_id(raw: str | None) -> str | None:
     if raw is None:
         return None
     s = str(raw).strip()
@@ -102,7 +102,7 @@ def _validate_row(user: User, row: NormalizedTransactionImportRow) -> str:
     try:
         tx_type = _coerce_transaction_type(row.transaction_type)
     except ValueError as e:
-        raise _RowRejected("error", str(e))
+        raise _RowRejected("error", str(e)) from e
 
     if row.quantity is None or row.quantity <= 0:
         raise _RowRejected("error", "quantity must be positive")
@@ -166,8 +166,8 @@ def _save_row(
             currency=row.currency or market_currency,
             external_id=_normalize_external_id(row.external_id),
         )
-    except IntegrityError:
-        raise _RowRejected("skipped_duplicate", "external_id conflict")
+    except IntegrityError as e:
+        raise _RowRejected("skipped_duplicate", "external_id conflict") from e
 
 
 def _process_single_import_row(
@@ -195,7 +195,7 @@ def _process_single_import_row(
     )
 
 
-def _processing_order(row: NormalizedTransactionImportRow) -> Tuple[date, bool]:
+def _processing_order(row: NormalizedTransactionImportRow) -> tuple[date, bool]:
     """Oldest first, and buys before sells on the same day."""
     is_sell = str(row.transaction_type).strip().upper() in ("S", "SELL")
     return row.trade_date, is_sell
@@ -210,8 +210,8 @@ def _rebuild_snapshots_after_import(
 ) -> None:
     if not rebuild_snapshots or result.created_count == 0:
         return
-    min_trade_date: Optional[date] = None
-    for row, outcome in zip(rows, result.outcomes):
+    min_trade_date: date | None = None
+    for row, outcome in zip(rows, result.outcomes, strict=True):
         if outcome.status != "created":
             continue
         if min_trade_date is None or row.trade_date < min_trade_date:
@@ -245,7 +245,7 @@ def import_normalized_transactions(
 
     Rows with ``external_id`` already present for this user are skipped (idempotent re-import).
     """
-    outcomes: List[Optional[TransactionImportRowOutcome]] = [None] * len(rows)
+    outcomes: list[TransactionImportRowOutcome | None] = [None] * len(rows)
     for i in sorted(range(len(rows)), key=lambda i: _processing_order(rows[i])):
         outcomes[i] = _process_single_import_row(
             user,

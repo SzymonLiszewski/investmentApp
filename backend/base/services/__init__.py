@@ -1,13 +1,12 @@
 from base.infrastructure.interfaces import (
-    StockDataFetcher,
     CryptoDataFetcher,
+    EconomicCalendarFetcher,
     FXDataFetcher,
     NewsFetcher,
-    EconomicCalendarFetcher,
+    StockDataFetcher,
 )
-
-from base.services.stock_data_service import get_stock_data
 from base.services.economic_calendar_service import get_earnings, get_ipo
+from base.services.stock_data_service import get_stock_data
 
 __all__ = [
     'StockDataFetcher',
@@ -29,6 +28,7 @@ __all__ = [
 def _mock_price_options():
     """Mock prices continue from the stored history."""
     from django.conf import settings
+
     from base.infrastructure.db import PriceRepository
     return {
         'last_close': PriceRepository().get_last_close_before,
@@ -72,7 +72,7 @@ def get_default_news_fetchers():
     if getattr(settings, 'USE_MOCK_DATA_FETCHER', False):
         from base.infrastructure.providers.mock_fetchers import MockNewsFetcher
         return [MockNewsFetcher()]
-    from base.infrastructure.providers.news_fetchers import YahooNewsFetcher, NewsDataNewsFetcher
+    from base.infrastructure.providers.news_fetchers import NewsDataNewsFetcher, YahooNewsFetcher
     fetchers = []
     if getattr(settings, 'YAHOO_NEWS_API_ENABLED', True):
         fetchers.append(YahooNewsFetcher())
@@ -88,8 +88,8 @@ def get_default_economic_calendar_fetcher():
         from base.infrastructure.providers.mock_fetchers import MockEconomicCalendarFetcher
         return MockEconomicCalendarFetcher()
     from base.infrastructure.providers.economic_calendar import (
-        NoOpEconomicCalendarFetcher,
         AlphaVantageEconomicCalendarFetcher,
+        NoOpEconomicCalendarFetcher,
     )
     if not getattr(settings, 'ECONOMIC_CALENDAR_API_ENABLED', False):
         return NoOpEconomicCalendarFetcher()

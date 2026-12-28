@@ -2,17 +2,19 @@
 Asset calculators for computing portfolio values and metrics.
 """
 from abc import ABC, abstractmethod
-from typing import Optional, Dict, Any
+from datetime import date, datetime
 from decimal import Decimal
-from datetime import date, datetime, timedelta
-from base.infrastructure.interfaces.market_data_fetcher import StockDataFetcher, CryptoDataFetcher
+from typing import Any
+
 from base.infrastructure.db import PriceRepository
-from .currency_converter import CurrencyConverter
+from base.infrastructure.interfaces.market_data_fetcher import CryptoDataFetcher, StockDataFetcher
 from base.selectors.economic_data import (
-    get_latest_wibor,
-    get_latest_inflation,
     get_inflation_for_date,
+    get_latest_inflation,
+    get_latest_wibor,
 )
+
+from .currency_converter import CurrencyConverter
 
 
 def _anniversary(start: date, years: int) -> date:
@@ -31,9 +33,9 @@ class AssetCalculator(ABC):
     @abstractmethod
     def get_current_value(
         self,
-        asset_data: Dict[str, Any],
-        target_currency: Optional[str] = None
-    ) -> Optional[Decimal]:
+        asset_data: dict[str, Any],
+        target_currency: str | None = None
+    ) -> Decimal | None:
         """
         Calculate the current value of an asset.
 
@@ -67,16 +69,16 @@ class StockCalculator(AssetCalculator):
     def __init__(
         self,
         data_fetcher: StockDataFetcher,
-        currency_converter: Optional[CurrencyConverter] = None
+        currency_converter: CurrencyConverter | None = None
     ):
         self.data_fetcher = data_fetcher
         self.currency_converter = currency_converter or CurrencyConverter()
 
     def get_current_value(
         self,
-        asset_data: Dict[str, Any],
-        target_currency: Optional[str] = None
-    ) -> Optional[Decimal]:
+        asset_data: dict[str, Any],
+        target_currency: str | None = None
+    ) -> Decimal | None:
         try:
             symbol = asset_data.get('symbol')
             quantity = asset_data.get('quantity')
@@ -125,7 +127,7 @@ class StockCalculator(AssetCalculator):
     def get_asset_type(self) -> str:
         return 'stock'
 
-    def get_stock_details(self, symbol: str) -> Optional[Dict[str, Any]]:
+    def get_stock_details(self, symbol: str) -> dict[str, Any] | None:
         """
         Get detailed information about a stock.
 
@@ -147,7 +149,7 @@ class CryptoCalculator(AssetCalculator):
     def __init__(
         self,
         data_fetcher: CryptoDataFetcher,
-        currency_converter: Optional[CurrencyConverter] = None
+        currency_converter: CurrencyConverter | None = None
     ):
         self.data_fetcher = data_fetcher
         self.currency_converter = currency_converter or CurrencyConverter()
@@ -157,7 +159,7 @@ class CryptoCalculator(AssetCalculator):
         total_value: Decimal,
         symbol: str,
         target_currency: str,
-    ) -> Optional[Decimal]:
+    ) -> Decimal | None:
         """Convert total_value from asset currency to target_currency. Returns None if conversion fails."""
         asset_currency = self.data_fetcher.get_currency(symbol)
         if not asset_currency or asset_currency == target_currency:
@@ -170,9 +172,9 @@ class CryptoCalculator(AssetCalculator):
 
     def get_current_value(
         self,
-        asset_data: Dict[str, Any],
-        target_currency: Optional[str] = None
-    ) -> Optional[Decimal]:
+        asset_data: dict[str, Any],
+        target_currency: str | None = None
+    ) -> Decimal | None:
         try:
             symbol = asset_data.get('symbol')
             quantity = asset_data.get('quantity')
@@ -222,15 +224,15 @@ class BondCalculator(AssetCalculator):
     # TOS: fixed, annual capitalization → value = capital after last anniversary + interest YTD
     # COI, EDO, ROS, DOS: annual capitalization → value = capital after last anniversary + interest YTD
 
-    def __init__(self, projected_inflation: Optional[Decimal] = None):
+    def __init__(self, projected_inflation: Decimal | None = None):
         self.projected_inflation = projected_inflation
 
     def _get_rate_for_year(
         self,
         year_index: int,
         anniversary_date: date,
-        asset_data: Dict[str, Any],
-    ) -> Optional[Decimal]:
+        asset_data: dict[str, Any],
+    ) -> Decimal | None:
         """Rate (in %) for a given year. Fixed bonds (e.g. TOS): same rate every year. Others: year 0 = base_interest_rate, year >= 1 = inflation + margin."""
         # Fixed-rate bonds (TOS): annual capitalization, fixed interest rate each year
         fixed_rate = asset_data.get('interest_rate')
@@ -254,11 +256,11 @@ class BondCalculator(AssetCalculator):
             return None
         return inf + inflation_margin
 
-    def get_current_interest_rate(
+    def get_current_interest_rate(  # noqa: C901
         self,
-        asset_data: Dict[str, Any],
-        purchase_date: Optional[date] = None
-    ) -> Optional[Decimal]:
+        asset_data: dict[str, Any],
+        purchase_date: date | None = None
+    ) -> Decimal | None:
         """
         Calculate the current interest rate based on bond type.
 
@@ -341,7 +343,7 @@ class BondCalculator(AssetCalculator):
         today: date,
         full_years: int,
         total_face_value: Decimal,
-        asset_data: Dict[str, Any],
+        asset_data: dict[str, Any],
     ) -> Decimal:
         """TOS, COI, EDO, ROS, DOS: capital after last anniversary + interest YTD (Actual/365, capital_annual * rate * days/365)."""
         capital = face_value
@@ -371,7 +373,7 @@ class BondCalculator(AssetCalculator):
         purchase_date: date,
         today: date,
         days_since_purchase: int,
-        asset_data: Dict[str, Any],
+        asset_data: dict[str, Any],
     ) -> Decimal:
         """ROR, DOR, OS, OTS: nominal + simple interest from purchase to today (no capitalization)."""
         rate = self.get_current_interest_rate(asset_data, purchase_date)
@@ -385,10 +387,10 @@ class BondCalculator(AssetCalculator):
 
     def get_current_value(
         self,
-        asset_data: Dict[str, Any],
-        target_currency: Optional[str] = None,
-        valuation_date: Optional[date] = None,
-    ) -> Optional[Decimal]:
+        asset_data: dict[str, Any],
+        target_currency: str | None = None,
+        valuation_date: date | None = None,
+    ) -> Decimal | None:
         """
         Calculate the value of a bond according to polish_gov_bonds_rules.
 
@@ -456,10 +458,10 @@ class BondCalculator(AssetCalculator):
 
     def calculate_yield_to_maturity(
         self,
-        asset_data: Dict[str, Any],
+        asset_data: dict[str, Any],
         current_price: Decimal,
-        purchase_date: Optional[date] = None
-    ) -> Optional[Decimal]:
+        purchase_date: date | None = None
+    ) -> Decimal | None:
         """
         Calculate Yield to Maturity (YTM) for a bond.
 

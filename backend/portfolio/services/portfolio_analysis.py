@@ -1,11 +1,13 @@
 """
 Portfolio risk indicators (Sharpe, Sortino, Alpha) and benchmark data.
 """
-import pandas as pd
-import numpy as np
+from collections.abc import Iterable
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Iterable, Optional, Tuple, TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
+
+import numpy as np
+import pandas as pd
 
 from base.infrastructure.db import PriceRepository
 from base.services import get_default_stock_fetcher
@@ -34,7 +36,7 @@ def get_benchmark_series(
     end_date,
     ticker: str = DEFAULT_BENCHMARK_TICKER,
     stock_data_fetcher: Optional['StockDataFetcher'] = None,
-) -> Optional[pd.Series]:
+) -> pd.Series | None:
     """
     Fetch benchmark (e.g. S&P 500) price series for the given date range.
 
@@ -78,7 +80,7 @@ def _simulate_benchmark_value(
 
 def snapshots_to_value_series(
     snapshots: Iterable,
-) -> Tuple[pd.Series, pd.Series]:
+) -> tuple[pd.Series, pd.Series]:
     """
     Build portfolio value and total invested pandas Series from snapshot iterable.
     Each snapshot must have .date, .total_value, .total_invested.
@@ -105,7 +107,7 @@ def _cash_flows(total_invested: pd.Series) -> pd.Series:
 
 
 def _portfolio_returns(
-    portfolio_value: pd.Series, total_invested: Optional[pd.Series]
+    portfolio_value: pd.Series, total_invested: pd.Series | None
 ) -> pd.Series:
     """Daily returns; with total_invested, deposits and withdrawals are excluded."""
     if total_invested is None:
@@ -119,7 +121,7 @@ def _portfolio_returns(
     return returns[np.isfinite(returns)]
 
 
-def _annualized_ratio(excess_return: float, deviation: float) -> Optional[float]:
+def _annualized_ratio(excess_return: float, deviation: float) -> float | None:
     if deviation == 0 or np.isnan(deviation):
         return None
     return float(excess_return / deviation * np.sqrt(ANNUALIZATION_DAYS))
@@ -129,7 +131,7 @@ def _benchmark_comparison(
     portfolio_value: pd.Series,
     benchmark_data: pd.Series,
     total_invested: pd.Series,
-) -> Tuple[Optional[float], Optional[float]]:
+) -> tuple[float | None, float | None]:
     """
     Return (alpha, benchmark profit): the excess profit over the benchmark bought
     with the same cash flows, relative to the money invested.
@@ -148,7 +150,7 @@ def _benchmark_comparison(
 
 def _capm_alpha(
     portfolio_returns: pd.Series, benchmark_data: pd.Series
-) -> Optional[float]:
+) -> float | None:
     """Annualized intercept of portfolio returns regressed on benchmark returns."""
     benchmark_returns = benchmark_data.pct_change().dropna()
     common = portfolio_returns.index.intersection(benchmark_returns.index)
@@ -170,7 +172,7 @@ def _capm_alpha(
 def calculateIndicators(
     portfolio_value: pd.Series,
     benchmark_data: pd.Series,
-    total_invested_series: Optional[pd.Series] = None,
+    total_invested_series: pd.Series | None = None,
 ):
     """
     Compute Sharpe, Sortino and Alpha from portfolio and benchmark series.
@@ -258,7 +260,7 @@ def get_portfolio_indicators(user, currency: str, start_date: date, end_date: da
     return result
 
 
-def _from_usd(amount: Optional[float], currency: str) -> Optional[float]:
+def _from_usd(amount: float | None, currency: str) -> float | None:
     """Convert a USD amount at today's rate, for display."""
     if amount is None:
         return None

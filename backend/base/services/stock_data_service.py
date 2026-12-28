@@ -3,8 +3,8 @@ Service for serving stock data (basic info, fundamental, technical) from DB cach
 or from the fetcher when cache is missing or stale.
 """
 import logging
-from datetime import datetime, timezone, timedelta
-from typing import Any, Optional
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from base.infrastructure.db.stock_data_cache_repository import StockDataCacheRepository
 
@@ -15,7 +15,7 @@ STOCK_DATA_CACHE_MAX_AGE = timedelta(minutes=15)
 
 def _to_json_serializable(obj: Any) -> Any:
     """Convert dict values to JSON-serializable types (e.g. numpy -> float)."""
-    if hasattr(obj, "item") and callable(getattr(obj, "item")):
+    if hasattr(obj, "item") and callable(obj.item):
         return float(obj)
     if isinstance(obj, dict):
         return {k: _to_json_serializable(v) for k, v in obj.items()}
@@ -28,8 +28,8 @@ def get_stock_data(
     symbol: str,
     data_type: str,
     fetcher: Any,
-    repository: Optional[StockDataCacheRepository] = None,
-    max_age: Optional[timedelta] = None,
+    repository: StockDataCacheRepository | None = None,
+    max_age: timedelta | None = None,
 ) -> dict:
     """
     Return stock data for symbol and data_type. Uses cache if present and not older than max_age;
@@ -43,14 +43,14 @@ def get_stock_data(
     try:
         cached = repo.get(symbol, data_type)
         if cached is not None:
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             updated = cached.updated_at
             if updated.tzinfo is None:
-                updated = updated.replace(tzinfo=timezone.utc)
+                updated = updated.replace(tzinfo=UTC)
             if now - updated <= max_age:
                 return cached.data
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning("Failed to read cached %s for %s: %s", data_type, symbol, e)
 
     logger.info("Fetching stock data from external API: symbol=%s, data_type=%s", symbol, data_type)
     fetch_methods = {

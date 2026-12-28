@@ -13,7 +13,6 @@ from portfolio.models import Transactions
 from portfolio.services.portfolio_snapshots import PortfolioSnapshotService
 from portfolio.services.transaction_service import record_transaction
 
-
 DEMO_USERNAME = "demo"
 
 

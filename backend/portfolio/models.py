@@ -1,7 +1,8 @@
 from decimal import Decimal
 
-from django.db import models
 from django.contrib.auth.models import User
+from django.db import models
+
 from base.models import Asset
 
 
@@ -34,6 +35,9 @@ class UserAsset(models.Model):
                 name="uniq_userasset_owner_asset",
             ),
         ]
+
+    def __str__(self):
+        return f"{self.ownedAsset}: {self.quantity}"
 
 
 class Transactions(models.Model):
@@ -74,6 +78,9 @@ class Transactions(models.Model):
                 name="uniq_transactions_owner_external_id",
             ),
         ]
+
+    def __str__(self):
+        return f"{self.date} {self.get_transactionType_display()} {self.quantity} {self.product}"
 
 
 class PortfolioSnapshot(models.Model):

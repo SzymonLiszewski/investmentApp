@@ -1,6 +1,8 @@
-import os
 import json
+import os
+
 from django.core.management.base import BaseCommand
+
 from base.models import Asset
 from base.serializers import AssetSerializer
 
@@ -15,7 +17,7 @@ class Command(BaseCommand):
             help='Update existing cryptocurrencies if they exist',
         )
 
-    def handle(self, *args, **options):
+    def handle(self, *args, **options):  # noqa: C901, PLR0915
         script_dir = os.path.dirname(os.path.abspath(__file__))
         data_dir = os.path.join(script_dir, 'data')
         file_path = os.path.join(data_dir, 'cryptocurrencies.json')
@@ -27,7 +29,7 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(f'Reading file: {file_path}'))
 
         try:
-            with open(file_path, 'r', encoding='utf-8') as file:
+            with open(file_path, encoding='utf-8') as file:
                 data = json.load(file)
         except json.JSONDecodeError as e:
             self.stdout.write(self.style.ERROR(f'Error parsing JSON: {str(e)}'))

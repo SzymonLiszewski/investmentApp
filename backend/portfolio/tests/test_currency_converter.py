@@ -1,11 +1,11 @@
 """
 Unit tests for CurrencyConverter.
 """
-from django.test import TestCase
-from unittest.mock import Mock, patch
 from decimal import Decimal
+from unittest.mock import Mock, patch
 
 import pandas as pd
+from django.test import TestCase
 
 from portfolio.services.currency_converter import CurrencyConverter
 

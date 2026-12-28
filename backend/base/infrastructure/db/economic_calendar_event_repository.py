@@ -3,12 +3,11 @@ Repository for persisting and querying EconomicCalendarEvent records.
 """
 from datetime import date, datetime
 from decimal import Decimal
-from typing import List, Optional
 
 from base.models import EconomicCalendarEvent
 
 
-def _parse_date(s: str) -> Optional[date]:
+def _parse_date(s: str) -> date | None:
     """Parse YYYY-MM-DD or return None."""
     if not s or not (isinstance(s, str) and s.strip()):
         return None
@@ -18,7 +17,7 @@ def _parse_date(s: str) -> Optional[date]:
         return None
 
 
-def _parse_decimal(s: str) -> Optional[Decimal]:
+def _parse_decimal(s: str) -> Decimal | None:
     """Parse decimal or return None."""
     if s is None or (isinstance(s, str) and not s.strip()):
         return None
@@ -35,7 +34,7 @@ class EconomicCalendarEventRepository:
         """Return queryset of events for event_type, ordered by report_date, symbol."""
         return EconomicCalendarEvent.objects.filter(event_type=event_type).order_by("report_date", "symbol")
 
-    def get_latest_updated_at(self, event_type: str) -> Optional[datetime]:
+    def get_latest_updated_at(self, event_type: str) -> datetime | None:
         """Return the most recent updated_at for event_type, or None."""
         return (
             EconomicCalendarEvent.objects.filter(event_type=event_type)
@@ -44,10 +43,10 @@ class EconomicCalendarEventRepository:
             .first()
         )
 
-    def replace_earnings(self, rows: List[list]) -> None:
+    def replace_earnings(self, rows: list[list]) -> None:
         """Replace all earnings events with rows from API (list of lists: symbol, name, reportDate, fiscalDateEnding, estimate, currency)."""
         EconomicCalendarEvent.objects.filter(event_type=EconomicCalendarEvent.EventType.EARNINGS).delete()
-        to_create: List[EconomicCalendarEvent] = []
+        to_create: list[EconomicCalendarEvent] = []
         for row in rows:
             if len(row) < 6:
                 continue
@@ -76,10 +75,10 @@ class EconomicCalendarEventRepository:
         if to_create:
             EconomicCalendarEvent.objects.bulk_create(to_create)
 
-    def replace_ipo(self, rows: List[list]) -> None:
+    def replace_ipo(self, rows: list[list]) -> None:
         """Replace all IPO events with rows from API (list of lists; we use index 0=symbol, 1=name, 2=report_date)."""
         EconomicCalendarEvent.objects.filter(event_type=EconomicCalendarEvent.EventType.IPO).delete()
-        to_create: List[EconomicCalendarEvent] = []
+        to_create: list[EconomicCalendarEvent] = []
         for row in rows:
             if len(row) < 1:
                 continue
