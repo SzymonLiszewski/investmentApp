@@ -19,11 +19,16 @@ DEMO_USERNAME = "demo"
 
 class Command(BaseCommand):
     help = (
-        "Create sample transactions for the demo user and backfill portfolio snapshots. "
+        "Create sample transactions for the demo user (or --username) and backfill portfolio snapshots. "
         "Run after seed_demo_user and asset seeds (e.g. seed_polish_stocks, seed_crypto, seed_nasdaq_stocks)."
     )
 
     def add_arguments(self, parser):
+        parser.add_argument(
+            "--username",
+            default=DEMO_USERNAME,
+            help="Existing user to seed (default: the demo user).",
+        )
         parser.add_argument(
             "--skip-snapshots",
             action="store_true",
@@ -31,12 +36,13 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
+        username = options["username"]
         try:
-            user = User.objects.get(username=DEMO_USERNAME)
+            user = User.objects.get(username=username)
         except User.DoesNotExist:
             self.stdout.write(
                 self.style.ERROR(
-                    f'User "{DEMO_USERNAME}" not found. Run seed_demo_user first.'
+                    f'User "{username}" not found. Run seed_demo_user first.'
                 )
             )
             return
@@ -45,7 +51,7 @@ class Command(BaseCommand):
             if options.get("verbosity", 1) >= 2:
                 self.stdout.write(
                     self.style.WARNING(
-                        f'User "{DEMO_USERNAME}" already has transactions; skipping (idempotent).'
+                        f'User "{username}" already has transactions; skipping (idempotent).'
                     )
                 )
             return
@@ -131,7 +137,7 @@ class Command(BaseCommand):
             txs.append(tx_crypto)
 
         self.stdout.write(
-            self.style.SUCCESS(f"Created {len(txs)} demo transaction(s) for user '{DEMO_USERNAME}'.")
+            self.style.SUCCESS(f"Created {len(txs)} demo transaction(s) for user '{username}'.")
         )
 
         if options.get("skip_snapshots"):

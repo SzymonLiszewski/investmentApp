@@ -146,7 +146,7 @@ The same stack includes **Prometheus** + **Grafana** for basic metrics:
 | **`infrastructure/`** | DB access, interfaces, external data providers. |
 | **`admin.py`** | Django admin registration. |
 | **`management/`** | Custom management commands. |
-| **`tests/`** | Unit and integration tests. |
+| **`tests/`** | `e2e/` – Playwright browser tests, `performance/` – JMeter load tests. |
 
 **Main points of the structure**
 
