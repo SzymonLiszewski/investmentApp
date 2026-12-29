@@ -39,13 +39,9 @@ jobs:
           npm update --package-lock-only --ignore-scripts --prefix frontend
           uv lock --upgrade --project backend
 
-      - name: Report vulnerabilities and pinned versions
+      - name: Report newer versions of pinned packages
         run: |
           {
-            echo '### Known vulnerabilities left in frontend'
-            echo '```'
-            npm audit --package-lock-only --prefix frontend || true
-            echo '```'
             echo '### Newer versions of pinned backend packages'
             echo '```'
             uv tree --project backend --frozen --depth 1 --outdated | grep latest || echo 'None'
