@@ -7,7 +7,16 @@ from base.models import Asset
 from .models import Transactions, WatchlistItem
 
 
+class _VisibleAssetField(serializers.PrimaryKeyRelatedField):
+    """Asset id; another user's private asset is reported as nonexistent."""
+
+    def get_queryset(self):
+        request = self.context.get("request")
+        return Asset.objects.visible_to(request.user if request else None)
+
+
 class TransactionSerializer(serializers.ModelSerializer):
+    product = _VisibleAssetField(required=False)
     price = serializers.DecimalField(
         max_digits=18, decimal_places=4, required=False, allow_null=True
     )
@@ -75,7 +84,6 @@ class TransactionSerializer(serializers.ModelSerializer):
             "owner": {"read_only": True},
             "currency": {"required": False, "allow_null": True},
             "external_id": {"required": False},
-            "product": {"required": False},
         }
 
     def validate(self, data):

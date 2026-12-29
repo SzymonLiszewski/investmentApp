@@ -36,7 +36,7 @@ def populateMajorStocks():
 
         for item in data:
             # Check if asset already exists
-            existing_asset = Asset.objects.filter(symbol=item["symbol"]).first()
+            existing_asset = Asset.objects.catalog().filter(symbol=item["symbol"]).first()
             if existing_asset:
                 print(f"Skipped (already exists): {item['symbol']} - {item['name']}")
                 skipped_count += 1

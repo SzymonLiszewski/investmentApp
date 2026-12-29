@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveSymbol, searchAssets } from './assets';
+import apiClient from './client';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe('searchAssets', () => {
   it('sends the query, asset type and limit', async () => {
@@ -18,6 +22,19 @@ describe('searchAssets', () => {
       asset_type: 'stocks',
       limit: '8',
     });
+  });
+
+  it('authenticates the request when private assets are included', async () => {
+    const results = [{ id: 2, symbol: null, name: 'My bond' }];
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: results });
+
+    expect(await searchAssets('bond', { assetType: 'bonds', includePrivate: true })).toEqual(
+      results
+    );
+    expect(get.mock.calls[0][0]).toContain('/api/assets/search/?q=bond');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('does not call the API for a too short query', async () => {

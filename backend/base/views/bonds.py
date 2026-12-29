@@ -14,14 +14,15 @@ from ..services.economic_data_service import save_economic_data
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def getBondSeries(request):
-    bonds = get_bond_series(request.query_params.get("bond_type"))
+    bonds = get_bond_series(request.user, request.query_params.get("bond_type"))
     return Response(BondSeriesSerializer(bonds, many=True).data)
 
 
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def getBondSeriesByType(request, bond_type):
-    return Response(BondSeriesSerializer(get_bond_series(bond_type), many=True).data)
+    bonds = get_bond_series(request.user, bond_type)
+    return Response(BondSeriesSerializer(bonds, many=True).data)
 
 
 @api_view(["GET", "POST"])

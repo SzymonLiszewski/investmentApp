@@ -102,11 +102,17 @@ class Command(BaseCommand):
                     # Check if asset already exists (by symbol or name and bond_type)
                     existing = None
                     if series:
-                        existing = Asset.objects.filter(symbol=series, asset_type="bonds").first()
+                        existing = (
+                            Asset.objects.catalog()
+                            .filter(symbol=series, asset_type="bonds")
+                            .first()
+                        )
                     if not existing:
-                        existing = Asset.objects.filter(
-                            name=name, asset_type="bonds", bond_type=bond_type
-                        ).first()
+                        existing = (
+                            Asset.objects.catalog()
+                            .filter(name=name, asset_type="bonds", bond_type=bond_type)
+                            .first()
+                        )
 
                     if existing:
                         if options.get("update", False):

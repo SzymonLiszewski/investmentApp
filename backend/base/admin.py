@@ -5,9 +5,11 @@ from .models import Asset, EconomicData
 
 @admin.register(Asset)
 class AssetAdmin(admin.ModelAdmin):
-    list_display = ("symbol", "name", "asset_type")
-    list_filter = ("asset_type",)
+    list_display = ("symbol", "name", "asset_type", "created_by")
+    list_filter = ("asset_type", ("created_by", admin.EmptyFieldListFilter))
     search_fields = ("symbol", "name")
+    raw_id_fields = ("created_by",)
+    list_select_related = ("created_by",)
 
 
 @admin.register(EconomicData)

@@ -4,11 +4,12 @@ from decimal import Decimal
 
 import pandas as pd
 from django.db import transaction
+from django.db.models import F
 from rest_framework import serializers
 
 from base.infrastructure.db import PriceRepository
 from base.models import Asset
-from base.serializers import AssetSerializer
+from base.serializers import AssetSerializer, PrivateAssetSerializer
 from base.services import get_default_crypto_fetcher, get_default_stock_fetcher
 from portfolio.models import PortfolioSnapshot, Transactions, UserAsset
 from portfolio.services.asset_manager import AssetManager
@@ -17,11 +18,7 @@ from portfolio.services.portfolio_snapshots import PortfolioSnapshotService
 
 logger = logging.getLogger(__name__)
 
-# Request fields that describe the asset, in the shape get_or_create_asset takes
-_ASSET_FIELDS = (
-    "symbol",
-    "name",
-    "asset_type",
+_BOND_TERMS = (
     "bond_type",
     "bond_series",
     "maturity_date",
@@ -32,81 +29,74 @@ _ASSET_FIELDS = (
     "base_interest_rate",
     "face_value",
 )
+# Request fields that describe the asset, in the shape get_or_create_asset takes
+_ASSET_FIELDS = ("symbol", "name", "asset_type", *_BOND_TERMS)
 
 
-def get_or_create_asset(  # noqa: C901, PLR0913
-    symbol=None,
-    name=None,
-    asset_type=None,
-    product_id=None,
-    bond_type=None,
-    bond_series=None,
-    maturity_date=None,
-    interest_rate_type=None,
-    interest_rate=None,
-    wibor_margin=None,
-    inflation_margin=None,
-    base_interest_rate=None,
-    face_value=None,
+def get_or_create_asset(
+    user, *, symbol=None, name=None, asset_type=None, product_id=None, **bond_terms
 ):
-    """Get existing asset by ID or find/create asset by symbol/name and asset_type."""
-    asset = None
-
+    """
+    Find an asset visible to `user` by ID, or by symbol/name and asset_type; create it
+    if there is none. Bonds entered by hand are private to the user: anyone could mistype
+    (or make up) their terms, so they must not reach the shared catalog.
+    """
     if product_id:
-        try:
-            asset = Asset.objects.get(id=product_id)
+        asset = Asset.objects.visible_to(user).filter(id=product_id).first()
+        if asset:
             return asset
-        except Asset.DoesNotExist:
-            pass
 
-    if not asset and (symbol or name):
-        if symbol:
-            asset = Asset.objects.filter(
-                symbol=symbol, asset_type=asset_type or Asset.AssetType.STOCKS
-            ).first()
-        elif name:
-            asset = Asset.objects.filter(
-                name=name, asset_type=asset_type or Asset.AssetType.STOCKS
-            ).first()
-
-        if not asset:
-            asset_data = {"name": name, "asset_type": asset_type or Asset.AssetType.STOCKS}
-            if symbol:
-                asset_data["symbol"] = symbol
-            if asset_type == "bonds":
-                if bond_type:
-                    asset_data["bond_type"] = bond_type
-                if bond_series:
-                    asset_data["bond_series"] = bond_series
-                if maturity_date:
-                    asset_data["maturity_date"] = maturity_date
-                if interest_rate_type:
-                    asset_data["interest_rate_type"] = interest_rate_type
-                if interest_rate is not None:
-                    asset_data["interest_rate"] = interest_rate
-                if wibor_margin is not None:
-                    asset_data["wibor_margin"] = wibor_margin
-                if inflation_margin is not None:
-                    asset_data["inflation_margin"] = inflation_margin
-                if base_interest_rate is not None:
-                    asset_data["base_interest_rate"] = base_interest_rate
-                if face_value is not None:
-                    asset_data["face_value"] = face_value
-
-            asset_serializer = AssetSerializer(data=asset_data)
-            if asset_serializer.is_valid():
-                asset = asset_serializer.save()
-            else:
-                raise serializers.ValidationError({"asset": asset_serializer.errors})
-
-    if not asset:
+    if not (symbol or name):
         raise serializers.ValidationError(
             {
                 "product": "Asset must be provided either as product ID or asset data (symbol/name, asset_type)"
             }
         )
 
-    return asset
+    asset_type = asset_type or Asset.AssetType.STOCKS
+    data = {"name": name, "asset_type": asset_type}
+    if symbol:
+        data["symbol"] = symbol
+
+    if asset_type == Asset.AssetType.BONDS:
+        terms = {key: value for key, value in bond_terms.items() if value not in (None, "")}
+        if terms:
+            # Never swap the given terms for those of a bond with the same name
+            return _get_or_create_private_bond(user, {**data, **terms})
+        return _find_asset(user, symbol, name, asset_type) or _get_or_create_private_bond(
+            user, data
+        )
+
+    return (
+        _find_asset(user, symbol, name, asset_type) or _validated(AssetSerializer(data=data)).save()
+    )
+
+
+def _find_asset(user, symbol, name, asset_type) -> Asset | None:
+    """Asset with this symbol (or name, without a symbol); the user's own ones first."""
+    lookup = {"symbol": symbol} if symbol else {"name": name}
+    return (
+        Asset.objects.visible_to(user)
+        .filter(asset_type=asset_type, **lookup)
+        .order_by(F("created_by").asc(nulls_last=True), "id")
+        .first()
+    )
+
+
+def _get_or_create_private_bond(user, data) -> Asset:
+    """The user's own bond with exactly these terms, so repeated entries share a position."""
+    serializer = _validated(PrivateAssetSerializer(data=data))
+    given = serializer.validated_data
+    same = {key: given.get(key) for key in ("symbol", "name", "asset_type", *_BOND_TERMS)}
+    if same["face_value"] is None:
+        same["face_value"] = Asset._meta.get_field("face_value").default
+    return Asset.objects.filter(created_by=user, **same).first() or serializer.save(created_by=user)
+
+
+def _validated(serializer):
+    if not serializer.is_valid():
+        raise serializers.ValidationError({"asset": serializer.errors})
+    return serializer
 
 
 def get_target_currency_for_user(user) -> str:
@@ -246,7 +236,7 @@ def create_transaction(user, data) -> Transactions:
     the asset, fill in a missing price, save, then rebuild the user's snapshots.
     """
     asset = data.get("product") or get_or_create_asset(
-        **{name: data.get(name) for name in _ASSET_FIELDS}
+        user, **{name: data.get(name) for name in _ASSET_FIELDS}
     )
     price, market_currency = resolve_price_and_currency(
         user,

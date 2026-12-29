@@ -83,7 +83,7 @@ class Command(BaseCommand):
                 yfinance_ticker, name = parsed
 
                 # Check if asset already exists
-                existing_asset = Asset.objects.filter(symbol=yfinance_ticker).first()
+                existing_asset = Asset.objects.catalog().filter(symbol=yfinance_ticker).first()
                 if existing_asset:
                     skipped_count += 1
                     if self.verbosity >= 2:

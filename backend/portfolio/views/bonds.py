@@ -29,7 +29,7 @@ def calculateBondValue(request):
         data = serializer.validated_data
 
         if data.get("asset_id"):
-            bond = get_bond(data["asset_id"])
+            bond = get_bond(request.user, data["asset_id"])
             if bond is None:
                 return _error("Bond not found", status=404)
             terms = bond_terms_from_asset(bond)

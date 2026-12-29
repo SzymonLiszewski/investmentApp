@@ -4,6 +4,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from ..models import Asset
+from ..permissions import IsAdminOrReadOnly
 from ..selectors.assets import search_assets
 from ..serializers import AssetSerializer
 
@@ -11,10 +12,10 @@ from ..serializers import AssetSerializer
 class AssetCreate(generics.ListCreateAPIView):
     queryset = Asset.objects.all()
     serializer_class = AssetSerializer
-    permission_classes = [AllowAny]
+    permission_classes = [IsAdminOrReadOnly]
 
     def get_queryset(self):
-        queryset = Asset.objects.all()
+        queryset = Asset.objects.visible_to(self.request.user)
         symbol = self.request.query_params.get("symbol", None)
         name = self.request.query_params.get("name", None)
         asset_type = self.request.query_params.get("asset_type", None)
@@ -39,5 +40,5 @@ def searchAssets(request):
     limit = min(int(request.query_params.get("limit", 20)), 50)
     if len(query) < 2:
         return Response({"error": "Search query must be at least 2 characters long"}, status=400)
-    assets = search_assets(query, asset_type=asset_type, limit=limit)
+    assets = search_assets(request.user, query, asset_type=asset_type, limit=limit)
     return Response(AssetSerializer(assets, many=True).data)

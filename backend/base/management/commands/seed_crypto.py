@@ -62,10 +62,14 @@ class Command(BaseCommand):
                     "asset_type": Asset.AssetType.CRYPTOCURRENCIES,
                 }
 
-                existing = Asset.objects.filter(
-                    symbol=symbol,
-                    asset_type=Asset.AssetType.CRYPTOCURRENCIES,
-                ).first()
+                existing = (
+                    Asset.objects.catalog()
+                    .filter(
+                        symbol=symbol,
+                        asset_type=Asset.AssetType.CRYPTOCURRENCIES,
+                    )
+                    .first()
+                )
 
                 if existing:
                     if options.get("update", False):

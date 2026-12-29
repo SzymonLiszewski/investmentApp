@@ -3,6 +3,7 @@ import re
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
+from rest_framework.validators import UniqueValidator
 
 from .models import Asset, EconomicData
 
@@ -57,7 +58,12 @@ class AssetSerializer(serializers.ModelSerializer):
             "base_interest_rate",
         ]
         extra_kwargs = {
-            "symbol": {"required": False, "allow_null": True, "allow_blank": True},
+            "symbol": {
+                "required": False,
+                "allow_null": True,
+                "allow_blank": True,
+                "validators": [UniqueValidator(queryset=Asset.objects.catalog())],
+            },
             "name": {"required": True},
             "bond_type": {"required": False, "allow_null": True, "allow_blank": True},
             "bond_series": {"required": False, "allow_null": True, "allow_blank": True},
@@ -77,6 +83,21 @@ class AssetSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"symbol": "Symbol is required for stocks"})
 
         return data
+
+
+class PrivateAssetSerializer(AssetSerializer):
+    """An asset of one user; its symbol may repeat one from the shared catalog."""
+
+    class Meta(AssetSerializer.Meta):
+        extra_kwargs = {
+            **AssetSerializer.Meta.extra_kwargs,
+            "symbol": {
+                "required": False,
+                "allow_null": True,
+                "allow_blank": True,
+                "validators": [],
+            },
+        }
 
 
 class _NonZeroFloatField(serializers.FloatField):
