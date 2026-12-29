@@ -148,8 +148,7 @@ def _save_row(
     price, market_currency = resolve_price_and_currency(
         user,
         asset,
-        symbol=row.symbol or asset.symbol,
-        asset_type=row.asset_type or asset.asset_type,
+        transaction_type=tx_type,
         trade_date=row.trade_date,
         price_value=row.price,
         stock_fetcher=stock_fetcher,
@@ -161,7 +160,7 @@ def _save_row(
             product=asset,
             transactionType=tx_type,
             quantity=Decimal(str(row.quantity)),
-            price=price if price is not None else Decimal("0"),
+            price=price,
             date=row.trade_date,
             currency=market_currency or row.currency,
             external_id=_normalize_external_id(row.external_id),

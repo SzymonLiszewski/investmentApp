@@ -187,40 +187,61 @@ def resolve_price_for_date(
     return _get_price_at_date(series, target_date)
 
 
-def resolve_price_and_currency(  # noqa: PLR0913
+def _default_bond_price(user, bond: Asset, transaction_type: str, trade_date: date) -> Decimal:
+    """
+    Price of a bond transaction entered without one, as bonds have no market quotes:
+    the face value for BUY, with the interest accrued since the first purchase for SELL.
+    """
+    first_purchase = None
+    if transaction_type == Transactions.transaction_type.SELL:
+        first_purchase = (
+            Transactions.objects.filter(
+                owner=user, product=bond, transactionType=Transactions.transaction_type.BUY
+            )
+            .order_by("date")
+            .values_list("date", flat=True)
+            .first()
+        )
+    # Without a purchase date there is no interest, only the face value
+    return AssetManager()._value_bond_position(bond, Decimal("1"), first_purchase, trade_date)
+
+
+def resolve_price_and_currency(
     user,
     asset,
     *,
-    symbol: str | None,
-    asset_type: str | None,
+    transaction_type: str,
     trade_date: date,
     price_value: float | Decimal | None,
     stock_fetcher=None,
     crypto_fetcher=None,
-) -> tuple[Decimal | None, str | None]:
+) -> tuple[Decimal, str | None]:
     """
-    Return (price, currency) for a new transaction. A missing price of a stock or
-    cryptocurrency is taken from market data and converted to the user's snapshot
-    currency at the trade date's rate, or kept in its own currency without one.
-    The returned currency is None when the given price is kept.
+    Return (price, currency) for a new transaction. A price that is missing or 0 is
+    - for a bond: its face value, with accrued interest when selling,
+    - for a stock or cryptocurrency: taken from market data and converted to the user's
+      snapshot currency at the trade date's rate, or kept in its own without one.
+    The returned currency is None when the given price is kept. Raises ValidationError
+    if no price can be found.
     """
     price = Decimal(str(price_value)) if price_value is not None else None
     if price is not None and price > 0:
         return price, None
 
-    market_price = None
-    if symbol and asset_type in ("stocks", "cryptocurrencies"):
-        market_price = resolve_price_for_date(
-            symbol,
-            asset_type,
-            trade_date,
-            stock_fetcher=stock_fetcher,
-            crypto_fetcher=crypto_fetcher,
+    if asset.asset_type == Asset.AssetType.BONDS:
+        return _default_bond_price(user, asset, transaction_type, trade_date), "PLN"
+
+    market_price = resolve_price_for_date(
+        asset.symbol,
+        asset.asset_type,
+        trade_date,
+        stock_fetcher=stock_fetcher,
+        crypto_fetcher=crypto_fetcher,
+    )
+    if market_price is None or market_price <= 0:
+        raise serializers.ValidationError(
+            {"price": [f"No market price found for {trade_date}. Enter the price."]}
         )
-    if market_price is None:
-        return price, None
-    if market_price <= 0:
-        return market_price, None
 
     target_currency = get_target_currency_for_user(user)
     native_currency = AssetManager(default_currency=target_currency)._get_native_currency(asset)
@@ -252,8 +273,7 @@ def create_transaction(user, data) -> Transactions:
     price, market_currency = resolve_price_and_currency(
         user,
         asset,
-        symbol=data.get("symbol"),
-        asset_type=data.get("asset_type"),
+        transaction_type=data.get("transactionType", Transactions.transaction_type.BUY),
         trade_date=data.get("date") or date.today(),
         price_value=data.get("price"),
     )
@@ -268,7 +288,7 @@ def create_transaction(user, data) -> Transactions:
     tx = record_transaction(
         owner=user,
         product=asset,
-        price=price if price is not None else Decimal("0"),
+        price=price,
         **fields,
     )
 
