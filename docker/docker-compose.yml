@@ -116,7 +116,8 @@ services:
     environment:
       VITE_PROXY_TARGET: "http://backend:8000"
     ports:
-      - "5173:5173"
+      # Only this computer: the dev server must not be reachable from the network
+      - "127.0.0.1:5173:5173"
     depends_on:
       - backend
 

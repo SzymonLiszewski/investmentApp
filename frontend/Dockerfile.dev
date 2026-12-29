@@ -1,6 +1,6 @@
 # Development – Vite dev server. Build context: project root.
 # Used by docker-compose.dev.yml.
-FROM node:20-alpine
+FROM node:24-alpine
 
 WORKDIR /app
 

@@ -1,5 +1,7 @@
 import './NewsBox.css'
-import { Link } from 'react-router-dom';
+
+// The address comes from an external news API: link only to web pages
+const isWebAddress = (link) => /^https?:\/\//i.test(link ?? '');
 
 function NewsBox({ title, link, description }) {
     return (
@@ -9,7 +11,9 @@ function NewsBox({ title, link, description }) {
             {/* description only renders when present, with comfortable line-height (set in CSS) */}
             {description && <p className="newsBoxDescription">{description}</p>}
             {/* link styled as a small, muted "source" line */}
-            <Link to={link} className="newsLink">{link}</Link>
+            {isWebAddress(link) && (
+                <a href={link} className="newsLink" target="_blank" rel="noopener noreferrer">{link}</a>
+            )}
         </article>
     )
 }

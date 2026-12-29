@@ -1,0 +1,28 @@
+# One pull request a month per group, with minor and patch updates only. Major versions
+# are updated by hand. Fixes for vulnerabilities don't wait for this schedule if
+# "Dependabot security updates" are enabled in the repository settings.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - /
+      - /frontend
+    schedule:
+      interval: monthly
+    groups:
+      npm:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: uv
+    directory: /backend
+    schedule:
+      interval: monthly
+    groups:
+      python:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
