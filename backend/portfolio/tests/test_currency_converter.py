@@ -2,13 +2,14 @@
 Unit tests for CurrencyConverter.
 """
 
+from datetime import date
 from decimal import Decimal
 from unittest.mock import Mock, patch
 
 import pandas as pd
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 
-from portfolio.services.currency_converter import CurrencyConverter
+from portfolio.services.currency_converter import CurrencyConverter, MissingFxRateError
 
 
 class TestCurrencyConverter(TestCase):
@@ -129,3 +130,50 @@ class TestCurrencyConverter(TestCase):
         result = converter.convert(Decimal("100.00"), "USD", "PLN")
 
         self.assertIsNone(result)
+
+
+class DailyRatesTests(SimpleTestCase):
+    # Thursday to Monday
+    INDEX = pd.date_range("2026-01-01", "2026-01-05")
+
+    def converter(self, quotes):
+        self.fetcher = Mock()
+        self.fetcher.get_historical_fx_series.return_value = (
+            pd.Series(quotes.values(), index=pd.to_datetime(list(quotes))) if quotes else None
+        )
+        return CurrencyConverter(self.fetcher)
+
+    def convert(self, quotes):
+        amounts = pd.Series(100.0, index=self.INDEX)
+        return self.converter(quotes).convert_series(amounts, "PLN", "USD").tolist()
+
+    def test_each_day_uses_its_rate_and_weekend_that_of_friday(self):
+        quotes = {"2026-01-01": 0.2, "2026-01-02": 0.25, "2026-01-05": 0.3}
+
+        self.assertEqual(self.convert(quotes), [20, 25, 25, 25, 30])
+
+    def test_missing_rates_raise(self):
+        cases = {
+            "no rates": {},
+            "only a later rate": {"2026-01-05": 0.25},
+            "only NaN": {"2026-01-01": float("nan")},
+            "older than a week": {"2025-12-26": 0.25},
+        }
+        for name, quotes in cases.items():
+            with self.subTest(name), self.assertRaises(MissingFxRateError):
+                self.convert(quotes)
+
+    def test_rates_are_fetched_again_only_for_a_wider_range(self):
+        converter = self.converter({"2026-01-01": 0.25})
+        fetch = self.fetcher.get_historical_fx_series
+
+        for start, end, calls in ((2, 4, 1), (3, 4, 1), (1, 3, 2), (1, 4, 2)):
+            converter.get_daily_rates("PLN", "USD", date(2026, 1, start), date(2026, 1, end))
+            self.assertEqual(fetch.call_count, calls)
+
+    def test_failed_fetch_is_tried_again(self):
+        converter = self.converter({})
+        for _ in range(2):
+            converter.get_daily_rates("PLN", "USD", date(2026, 1, 1), date(2026, 1, 1))
+
+        self.assertEqual(self.fetcher.get_historical_fx_series.call_count, 2)

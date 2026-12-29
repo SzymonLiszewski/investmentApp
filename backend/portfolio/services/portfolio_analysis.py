@@ -2,6 +2,7 @@
 Portfolio risk indicators (Sharpe, Sortino, Alpha) and benchmark data.
 """
 
+import logging
 from collections.abc import Iterable
 from datetime import date, datetime
 from decimal import Decimal
@@ -13,10 +14,12 @@ import pandas as pd
 from base.infrastructure.db import PriceRepository
 from base.services import get_default_stock_fetcher
 from portfolio.selectors import get_portfolio_snapshots
-from portfolio.services.currency_converter import CurrencyConverter
+from portfolio.services.currency_converter import CurrencyConverter, MissingFxRateError
 
 if TYPE_CHECKING:
     from base.infrastructure.interfaces.market_data_fetcher import StockDataFetcher
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_BENCHMARK_TICKER = "^GSPC"
 ANNUALIZATION_DAYS = 252
@@ -226,10 +229,12 @@ def get_portfolio_indicators(user, currency: str, start_date: date, end_date: da
     # The benchmark is in USD; convert with the historical rate of each day
     if currency != "USD":
         converter = CurrencyConverter()
-        invested_series = converter.convert_series(
-            invested_series, currency, "USD", start_date, end_date
-        )
-        value_series = converter.convert_series(value_series, currency, "USD", start_date, end_date)
+        try:
+            invested_series = converter.convert_series(invested_series, currency, "USD")
+            value_series = converter.convert_series(value_series, currency, "USD")
+        except MissingFxRateError as e:
+            logger.warning("Portfolio indicators not calculated: %s", e)
+            return no_data
 
     benchmark = get_benchmark_series(start_date, end_date)
     if benchmark is None or benchmark.empty:

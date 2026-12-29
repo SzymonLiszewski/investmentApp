@@ -3,6 +3,7 @@ import {
   ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer
 } from 'recharts';
 import useMediaQuery from '../../hooks/useMediaQuery';
+import { fillDateGaps } from '../../utils/dateGaps';
 
 
 const UserEarningsChart = ({ data, currency = 'PLN' }) => {
@@ -14,11 +15,7 @@ const UserEarningsChart = ({ data, currency = 'PLN' }) => {
   const formatValue = (value) =>
     typeof value === 'number' ? value.toLocaleString(undefined, { maximumFractionDigits: 2 }) : value;
 
-  const chartData = data.map((point) => ({
-    ...point,
-    total_value: point.total_value ?? 0,
-    total_invested: point.total_invested ?? 0,
-  }));
+  const chartData = fillDateGaps(data);
 
   return (
     <ResponsiveContainer width="100%" height={narrow ? 300 : 400}>

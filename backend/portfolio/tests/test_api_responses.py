@@ -9,6 +9,7 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.test import override_settings
 from django.urls import reverse
 from rest_framework.test import APITestCase
 
@@ -17,6 +18,7 @@ from portfolio.models import PortfolioSnapshot, Transactions, UserAsset
 
 PRICES = "base.infrastructure.db.price_repository.PriceRepository"
 CONVERT = "portfolio.services.currency_converter.CurrencyConverter.convert"
+DAILY_RATES = "portfolio.services.currency_converter.CurrencyConverter.get_daily_rates"
 
 
 class ApiTestCase(APITestCase):
@@ -149,15 +151,14 @@ class CompositionCurrencyTests(ApiTestCase):
 
         self.assertEqual((row["total_cost"], row["average_purchase_price"]), (30.0, 15.0))
 
-    def test_no_cost_keeps_the_stored_average(self, _price):
+    def test_cost_without_exchange_rate_is_not_shown(self, _price):
         self.position(currency="USD")
 
         row = self.get_position(lambda amount, source, _: None if source == "USD" else amount)
 
-        # Current behaviour: the average stays in its own currency
         self.assertEqual(
             (row["total_cost"], row["average_purchase_price"], row["profit"]),
-            (None, 10.0, None),
+            (None, None, None),
         )
 
 
@@ -243,6 +244,73 @@ class SnapshotEndpointTests(ApiTestCase):
         response = self.client.get(reverse("portfolio_indicators"), {"currency": "EUR"})
 
         self.assertEqual(response.json(), {"sharpe": -100, "sortino": -100, "alpha": -100})
+
+
+@override_settings(USE_MOCK_DATA_FETCHER=True)
+class ValueHistoryRefreshTests(ApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.day = date.today() - timedelta(days=2)
+        stock = Asset.objects.create(
+            symbol="TEST.WA", name="Test", asset_type=Asset.AssetType.STOCKS
+        )
+        Transactions.objects.create(
+            owner=self.user,
+            product=stock,
+            quantity=Decimal("1"),
+            price=Decimal("100"),
+            date=self.day,
+            currency="PLN",
+        )
+
+    def refresh(self, currency):
+        return self.client.post(
+            reverse("portfolio_value_history_refresh"), {"currency": currency}, format="json"
+        )
+
+    def test_builds_history_in_a_new_currency(self):
+        response = self.refresh("USD")
+
+        self.assertEqual((response.status_code, response.data), (200, {"missing_days": 0}))
+        history = self.client.get(reverse("portfolio_value_history"), {"currency": "USD"}).data
+        self.assertEqual(len(history), 3)
+
+    def test_complete_history_is_not_rebuilt(self):
+        self.refresh("USD")
+
+        with patch(
+            "portfolio.services.portfolio_snapshots.PortfolioSnapshotService"
+            ".build_snapshots_for_user"
+        ) as build:
+            self.refresh("USD")
+
+        build.assert_not_called()
+
+    def test_reports_days_without_exchange_rate(self):
+        with patch(DAILY_RATES, return_value={}):
+            response = self.refresh("USD")
+
+        self.assertEqual(response.data, {"missing_days": 3})
+        self.assertFalse(PortfolioSnapshot.objects.exists())
+
+    def test_indicators_without_exchange_rate_have_no_data(self):
+        self.refresh("PLN")
+
+        with patch(DAILY_RATES, return_value={}):
+            response = self.client.get(reverse("portfolio_indicators"), {"currency": "PLN"})
+
+        self.assertEqual(response.json(), {"sharpe": -100, "sortino": -100, "alpha": -100})
+
+    def test_user_without_transactions_misses_nothing(self):
+        self.client.force_authenticate(User.objects.create_user(username="new", password="x"))
+
+        self.assertEqual(self.refresh("USD").data, {"missing_days": 0})
+
+    def test_unknown_currency_and_anonymous_user_are_rejected(self):
+        self.assertEqual(self.refresh("XXX").status_code, 400)
+
+        self.client.force_authenticate(None)
+        self.assertEqual(self.refresh("USD").status_code, 401)
 
 
 class BondCalculateResponseTests(ApiTestCase):
@@ -384,14 +452,14 @@ class BondDataResponseTests(ApiTestCase):
 
 
 class CreateTransactionPriceTests(ApiTestCase):
-    @patch("portfolio.services.transaction_service.PortfolioSnapshotService")
-    def test_missing_price_is_resolved_and_converted(self, _snapshots):
+    def _post_without_price(self, rates):
         Asset.objects.create(symbol="AAPL", name="Apple", asset_type=Asset.AssetType.STOCKS)
         history = {date(2026, 1, 15): Decimal("10")}
 
         with (
             patch(f"{PRICES}.get_price_history", return_value=history),
-            patch(CONVERT, return_value=Decimal("40")),
+            patch(DAILY_RATES, return_value=rates),
+            patch("portfolio.services.transaction_service.PortfolioSnapshotService"),
         ):
             response = self.client.post(
                 reverse("transactions"),
@@ -407,7 +475,17 @@ class CreateTransactionPriceTests(ApiTestCase):
 
         self.assertEqual(response.status_code, 201)
         saved = Transactions.objects.get()
-        self.assertEqual((saved.price, saved.currency), (Decimal("40"), "PLN"))
+        return saved.price, saved.currency
+
+    def test_missing_price_is_converted_at_the_trade_date_rate(self):
+        saved = self._post_without_price({date(2026, 1, 15): Decimal("4")})
+
+        self.assertEqual(saved, (Decimal("40"), "PLN"))
+
+    def test_price_without_exchange_rate_keeps_its_currency(self):
+        saved = self._post_without_price({})
+
+        self.assertEqual(saved, (Decimal("10"), "USD"))
 
 
 @patch("portfolio.services.transaction_service.PortfolioSnapshotService")

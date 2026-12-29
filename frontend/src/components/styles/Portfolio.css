@@ -117,6 +117,35 @@ body, html {
     padding: 0 12px 1.5rem;
 }
 
+/* Bubble above the history chart: long update, missing exchange rates or an error */
+.historyStatus {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    align-items: center;
+    justify-content: center;
+    width: fit-content;
+    max-width: calc(100% - 32px);
+    margin: 16px auto 0;
+    padding: 8px 16px;
+    box-sizing: border-box;
+    border-radius: 16px;
+    background: var(--accent-soft);
+    color: var(--ink);
+    font-size: 14px;
+}
+
+.historyStatusRetry {
+    padding: 4px 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
 /* Toolbar action buttons — brand pills matching the navbar button language */
 .portfolioActionBtn {
     display: inline-flex;

@@ -180,6 +180,11 @@ class BondCalculationSerializer(serializers.Serializer):
         return data
 
 
+class ValueHistoryRefreshSerializer(serializers.Serializer):
+    # Same list as in the frontend's CurrencySelector
+    currency = serializers.ChoiceField(choices=["PLN", "USD", "EUR", "GBP", "CHF", "JPY", "CAD"])
+
+
 class WatchlistItemSerializer(serializers.ModelSerializer):
     asset_id = serializers.PrimaryKeyRelatedField(
         source="asset",

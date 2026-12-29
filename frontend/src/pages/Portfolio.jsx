@@ -5,53 +5,18 @@ import AssetClassAllocationChart from "../components/portfolio/AssetClassAllocat
 import IndicatorsGaugeChart from "../components/portfolio/IndicatorsGaugeChart"
 import CurrencySelector from "../components/portfolio/CurrencySelector"
 import ActivePositionsTable from "../components/portfolio/ActivePositionsTable"
-import { Fragment, useEffect, useState } from 'react';
+import HistoryStatus from "../components/portfolio/HistoryStatus"
+import { Fragment, useState } from 'react';
 import { Link } from "react-router-dom"
-import apiClient from "../api/client"
+import useValueHistory from "../hooks/useValueHistory"
 
 function Portfolio(){
-    const [sharpeRatio, setSharpeRatio] = useState(-100)
-    const [sortinoRatio, setSortinoRatio] = useState(-100)
-    const [alpha, setAlpha] = useState(-100)
-    const [valueHistory, setValueHistory] = useState([])
     const [selectedCurrency, setSelectedCurrency] = useState(() => {
         return localStorage.getItem('preferredCurrency') || 'PLN';
     })
+    const { history, indicators, status, missingDays, retry } = useValueHistory(selectedCurrency)
+    const { sharpe: sharpeRatio, sortino: sortinoRatio, alpha } = indicators
 
-    // Fetch portfolio value history from snapshot-based endpoint
-    useEffect(() => {
-        const fetchValueHistory = async () => {
-            try {
-                const currency = selectedCurrency || 'PLN';
-                const response = await apiClient.get(
-                    `/api/portfolio/value-history/?currency=${currency}&rebuild=true`
-                );
-                setValueHistory(response.data);
-            } catch (error) {
-                console.error('Error fetching value history:', error);
-            }
-        };
-        fetchValueHistory();
-    }, [selectedCurrency]);
-
-    // Fetch indicators (Sharpe, Sortino, Alpha) from snapshot-based backend; use selected currency
-    useEffect(() => {
-        const fetchIndicators = async () => {
-            try {
-                const currency = selectedCurrency || 'PLN';
-                const response = await apiClient.get('/api/portfolio/indicators/', {
-                    params: { currency },
-                });
-                const data = response.data;
-                setSharpeRatio(data.sharpe);
-                setSortinoRatio(data.sortino);
-                setAlpha(data.alpha);
-            } catch (error) {
-                console.error('Error fetching indicators:', error);
-            }
-        };
-        fetchIndicators();
-    }, [selectedCurrency]);
     //  value interpretation
     const interpretSharpe = sharpeRatio < 1 ? "Low return relative to its risk."
     : (sharpeRatio >= 1 && sharpeRatio < 2) ? "Decent return for its risk."
@@ -81,7 +46,16 @@ function Portfolio(){
         </div>
         <div className="portfolio">
             <div className="portfolioDiv" id="return">
-                <h1><UserEarningsChart data={valueHistory} currency={selectedCurrency} /></h1>
+                <HistoryStatus
+                    status={status}
+                    currency={selectedCurrency}
+                    missingDays={missingDays}
+                    onRetry={retry}
+                />
+                {/* Until it is known that there is no history, don't say so */}
+                {(history.length > 0 || status === 'idle') && (
+                    <h1><UserEarningsChart data={history} currency={selectedCurrency} /></h1>
+                )}
             </div>
             <div className="portfolioDiv" id="composition">
                 <UserStocksChart currency={selectedCurrency} />
