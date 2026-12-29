@@ -1,0 +1,66 @@
+# Updates dependencies only when started by hand: Actions > Update dependencies > Run workflow.
+# Pushes a branch with new lock files; its summary links to a page that opens the pull request.
+# You open it yourself, because checks don't start on pull requests opened by a workflow.
+#
+# npm packages stay within the versions package.json allows, so major versions are updated by
+# hand. The backend's direct dependencies are pinned in pyproject.toml, so only the packages
+# they depend on are updated; the summary lists newer versions of the pinned ones.
+
+name: Update dependencies
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    env:
+      BRANCH: chore/update-dependencies-${{ github.run_number }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.14.0"
+
+      - name: Update lock files
+        run: |
+          npm update --package-lock-only --ignore-scripts
+          npm update --package-lock-only --ignore-scripts --prefix frontend
+          uv lock --upgrade --project backend
+
+      - name: Report vulnerabilities and pinned versions
+        run: |
+          {
+            echo '### Known vulnerabilities left in frontend'
+            echo '```'
+            npm audit --package-lock-only --prefix frontend || true
+            echo '```'
+            echo '### Newer versions of pinned backend packages'
+            echo '```'
+            uv tree --project backend --frozen --depth 1 --outdated | grep latest || echo 'None'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Push a branch
+        run: |
+          if git diff --quiet; then
+            echo '### Everything is up to date' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$BRANCH"
+          git commit -am 'Chore: update dependencies'
+          git push origin "$BRANCH"
+          echo "### [Open a pull request]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$BRANCH?expand=1)" >> "$GITHUB_STEP_SUMMARY"
