@@ -45,8 +45,11 @@ export class ForecastPage {
   }
 
   private async waitingForForecast(action: () => Promise<unknown>): Promise<Response> {
-    const response = this.page.waitForResponse((r) => r.url().includes('/api/analytics/predict/'));
+    // Wait for the request sent by this action: a late response to an earlier one doesn't count
+    const request = this.page.waitForRequest((r) => r.url().includes('/api/analytics/predict/'));
     await action();
+    const response = await (await request).response();
+    if (!response) throw new Error('The forecast request failed');
     return response;
   }
 }

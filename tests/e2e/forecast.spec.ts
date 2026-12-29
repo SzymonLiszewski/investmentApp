@@ -31,6 +31,7 @@ test.describe('stock forecast', () => {
   test('SARIMA shows the price history, forecast and confidence band for every range', async ({
     page,
   }) => {
+    test.slow(); // The model is fitted anew for each of the five requests
     const forecastPage = new ForecastPage(page);
     await forecastPage.goto('AAPL');
 

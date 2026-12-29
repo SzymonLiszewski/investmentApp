@@ -1,6 +1,6 @@
 # Production – build and serve static assets. Build context: project root.
 # Used by GitHub Actions and docker-compose.prod.yml.
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 
 WORKDIR /app
 
@@ -15,7 +15,7 @@ ENV VITE_USE_MOCK_DATA_FETCHER=${VITE_USE_MOCK_DATA_FETCHER}
 
 RUN npm run build
 
-FROM node:20-alpine
+FROM node:24-alpine
 
 WORKDIR /app
 
