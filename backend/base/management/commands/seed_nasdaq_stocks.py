@@ -57,7 +57,7 @@ class Command(BaseCommand):
                     continue
 
                 # Check if asset already exists
-                existing_asset = Asset.objects.filter(symbol=symbol).first()
+                existing_asset = Asset.objects.catalog().filter(symbol=symbol).first()
                 if existing_asset:
                     skipped_count += 1
                     if options.get("verbosity", 1) >= 2:

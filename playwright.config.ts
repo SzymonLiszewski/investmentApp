@@ -77,7 +77,7 @@ export default defineConfig({
     ? [
         {
           command:
-            'uv run python manage.py migrate --no-input && uv run python manage.py seed_demo_user && uv run python manage.py runserver 127.0.0.1:8000 --noreload',
+            'uv run python manage.py migrate --no-input && uv run python manage.py seed_demo_user && uv run python manage.py seed_polish_stocks && uv run python manage.py runserver 127.0.0.1:8000 --noreload',
           cwd: './backend',
           url: 'http://127.0.0.1:8000/admin/login/',
           env: { DJANGO_SETTINGS_MODULE: 'backend.settings_e2e' },

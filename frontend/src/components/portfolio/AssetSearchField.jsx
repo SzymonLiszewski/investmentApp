@@ -11,7 +11,7 @@ const AssetSearchField = ({ assetType, query, selected, onQueryChange, onSelect,
   const id = useId();
   const hintId = `${id}-hint`;
   // After a pick the box holds the picked symbol; no need to search for it again.
-  const suggestions = useAssetSearch(selected ? '' : query, { assetType });
+  const suggestions = useAssetSearch(selected ? '' : query, { assetType, includePrivate: true });
 
   return (
     <div className="asset-field">

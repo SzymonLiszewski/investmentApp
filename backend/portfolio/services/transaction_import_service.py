@@ -117,8 +117,9 @@ def _validate_row(user: User, row: NormalizedTransactionImportRow) -> str:
     return tx_type
 
 
-def _asset_for_row(row: NormalizedTransactionImportRow):
+def _asset_for_row(user: User, row: NormalizedTransactionImportRow):
     return get_or_create_asset(
+        user,
         symbol=row.symbol,
         name=row.name,
         asset_type=row.asset_type,
@@ -143,7 +144,7 @@ def _save_row(
     crypto_fetcher=None,
 ) -> Transactions:
     tx_type = _validate_row(user, row)
-    asset = _asset_for_row(row)
+    asset = _asset_for_row(user, row)
     price, market_currency = resolve_price_and_currency(
         user,
         asset,

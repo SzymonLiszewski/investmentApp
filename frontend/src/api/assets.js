@@ -1,4 +1,5 @@
 import { apiUrl } from '../config/api';
+import apiClient from './client';
 
 export const MIN_SEARCH_LENGTH = 2;
 
@@ -6,17 +7,24 @@ export const MIN_SEARCH_LENGTH = 2;
  * Searches assets by symbol or name, best match first.
  * ETFs are stored under the 'stocks' asset type.
  *
- * The endpoint is public, so this skips apiClient on purpose: an expired token
- * must not break (or log the user out of) the search on the home page.
+ * The endpoint is public, so by default this skips apiClient on purpose: an expired
+ * token must not break (or log the user out of) the search on the home page.
+ * With `includePrivate` the request is authenticated, and the results also contain
+ * the bonds this user entered by hand.
  */
-export async function searchAssets(query, { assetType, limit = 20, signal } = {}) {
+export async function searchAssets(query, { assetType, limit = 20, signal, includePrivate = false } = {}) {
   const q = query.trim();
   if (q.length < MIN_SEARCH_LENGTH) return [];
 
   const params = new URLSearchParams({ q, limit: String(limit) });
   if (assetType) params.set('asset_type', assetType);
 
-  const response = await fetch(apiUrl(`/api/assets/search/?${params}`), { signal });
+  const url = apiUrl(`/api/assets/search/?${params}`);
+  if (includePrivate) {
+    return (await apiClient.get(url, { signal })).data;
+  }
+
+  const response = await fetch(url, { signal });
   if (!response.ok) {
     throw new Error(`Asset search failed: ${response.status}`);
   }

@@ -13,8 +13,8 @@ class AssetRepository(AbstractAssetRepository):
     """Resolves Asset by symbol and provides basic info with company name from DB."""
 
     def get_asset_by_symbol(self, symbol: str) -> Asset | None:
-        """Return Asset for symbol or None if not found."""
-        return Asset.objects.filter(symbol=symbol).first()
+        """Return the shared Asset for symbol or None if not found."""
+        return Asset.objects.catalog().filter(symbol=symbol).first()
 
     def get_basic_info(self, symbol: str, fetcher: Any) -> dict[str, Any]:
         """

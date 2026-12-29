@@ -1,6 +1,19 @@
 from decimal import Decimal
 
+from django.conf import settings
 from django.db import models
+
+
+class AssetQuerySet(models.QuerySet):
+    def catalog(self):
+        """Assets shared by all users."""
+        return self.filter(created_by__isnull=True)
+
+    def visible_to(self, user):
+        """The shared catalog plus the user's own private assets."""
+        if user is None or not user.is_authenticated:
+            return self.catalog()
+        return self.filter(models.Q(created_by__isnull=True) | models.Q(created_by=user))
 
 
 class Asset(models.Model):
@@ -15,7 +28,7 @@ class Asset(models.Model):
         INDEXED_INFLATION = "indexed_inflation", "Indexed Inflation"
 
     id = models.AutoField(primary_key=True)
-    symbol = models.CharField(max_length=50, unique=True, null=True, blank=True)
+    symbol = models.CharField(max_length=50, null=True, blank=True)
     name = models.CharField(max_length=255)
     asset_type = models.CharField(
         max_length=20, choices=AssetType.choices, default=AssetType.STOCKS
@@ -33,6 +46,27 @@ class Asset(models.Model):
     wibor_margin = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     inflation_margin = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     base_interest_rate = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+
+    # Deleting the user must delete the asset: clearing the field would publish it
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="private_assets",
+        help_text="Only this user can see the asset. Empty = shared catalog, visible to everyone.",
+    )
+
+    objects = AssetQuerySet.as_manager()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["symbol"],
+                condition=models.Q(created_by__isnull=True),
+                name="uniq_catalog_asset_symbol",
+            ),
+        ]
 
     def __str__(self):
         if self.symbol:

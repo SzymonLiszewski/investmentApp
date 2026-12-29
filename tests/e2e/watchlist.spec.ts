@@ -1,8 +1,9 @@
 import { test as guestTest } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { API_URL } from './utils';
 
 const ADD_BUTTON = 'Add a stock to watchlist';
+// In the shared catalog thanks to seed_polish_stocks (see webServer in playwright.config.ts).
+const SEEDED_STOCK = { symbol: 'PKO.WA', name: 'Powszechna Kasa Oszczednosci Bank Polski' };
 
 guestTest('a guest sees only the default stocks', async ({ page }) => {
   await page.goto('/analysis2/AAPL/');
@@ -13,21 +14,15 @@ guestTest('a guest sees only the default stocks', async ({ page }) => {
   await expect(page.getByRole('button', { name: ADD_BUTTON })).toHaveCount(0);
 });
 
-test('a user can add a stock to the watchlist and remove it', async ({ page, request }) => {
-  // The e2e database has no stocks to suggest; a unique symbol keeps reruns independent.
-  const symbol = `W${Date.now().toString(36).toUpperCase()}`;
-  const created = await request.post(`${API_URL}/api/assets/`, {
-    data: { symbol, name: `Watched ${symbol}`, asset_type: 'stocks' },
-  });
-  expect(created.ok()).toBeTruthy();
-
+test('a user can add a stock to the watchlist and remove it', async ({ page }) => {
+  const { symbol, name } = SEEDED_STOCK;
   const chip = page.getByRole('link', { name: symbol, exact: true });
   const addInput = page.getByLabel('Add to watchlist', { exact: true });
 
   await page.goto('/analysis2/AAPL/');
   await page.getByRole('button', { name: ADD_BUTTON }).click();
   await addInput.fill(symbol);
-  await page.getByRole('button', { name: `Watched ${symbol}` }).click();
+  await page.getByRole('button', { name }).click();
 
   await expect(chip).toBeVisible();
   await expect(addInput).toHaveCount(0);

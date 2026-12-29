@@ -121,6 +121,8 @@ const AddStocks = () => {
         date: date || new Date().toISOString().split('T')[0],
         asset_type: assetType,
         name: asset.name,
+        // Names may repeat between the catalog and the user's own bonds
+        ...(asset.selected && { product: asset.selected.id }),
         ...(asset.symbol && { symbol: asset.symbol }),
         ...(isManualBond && bondPayload(bond)),
       });
