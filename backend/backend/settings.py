@@ -173,13 +173,18 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 CORS_ALLOW_ALL_ORIGINS = True
 
 
-# --- Celery (background tasks: nightly model training) ---
+# --- Celery (background tasks: nightly model training, daily portfolio snapshots) ---
 CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0")
 CELERY_TASK_IGNORE_RESULT = True  # tasks persist results to DB/volume, not the broker
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 
 CELERY_BEAT_SCHEDULE = {
+    # After the US markets close
+    "daily-portfolio-snapshots": {
+        "task": "portfolio.tasks.fill_portfolio_snapshots",
+        "schedule": crontab(hour=23, minute=0),
+    },
     "nightly-sarima-forecasts": {
         "task": "analytics.tasks.train_sarima_forecasts",
         "schedule": crontab(hour=2, minute=30),

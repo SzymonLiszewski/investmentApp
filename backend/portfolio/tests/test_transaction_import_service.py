@@ -201,6 +201,18 @@ class ImportNormalizedTransactionsTests(TestCase):
         self.assertEqual(Transactions.objects.count(), 2)
         self.assertEqual(UserAsset.objects.get().quantity, 4)
 
+    def test_many_rows_rebuild_snapshots_once_from_earliest_date(self):
+        rows = [self._row("BUY", 1.0, day, day) for day in (5, 2, 9)]
+
+        with patch(
+            "portfolio.services.transaction_import_service.PortfolioSnapshotService"
+        ) as m_svc:
+            import_normalized_transactions(self.user, rows)
+
+        m_svc.return_value.build_snapshots_for_user.assert_called_once_with(
+            user=self.user, start_date=date(2026, 1, 2), end_date=date.today()
+        )
+
     def test_newest_first_file_is_processed_by_date(self):
         rows = [
             self._row("SELL", 2.0, 5, 1),
