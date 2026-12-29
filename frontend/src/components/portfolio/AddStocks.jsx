@@ -29,6 +29,13 @@ const SEARCH_HINTS = {
   cryptocurrencies: 'Not on the list? Use a pair as the symbol, e.g. BTC-USD (needed for valuation).',
 };
 
+const priceHint = (assetType, transactionType) => {
+  if (assetType !== 'bonds') return 'Leave empty to use the closing price for the selected date';
+  return transactionType === 'S'
+    ? 'Leave empty to use the face value plus interest accrued by the selected date'
+    : 'Leave empty to use the face value';
+};
+
 const EMPTY_ASSET = { query: '', selected: null, symbol: '', name: '' };
 const EMPTY_BOND = {
   type: '',
@@ -129,7 +136,8 @@ const AddStocks = () => {
       setAdded(true);
     } catch (err) {
       // The backend reports e.g. overselling as { quantity: [message] }
-      setError(err.response?.data?.quantity?.[0] ?? err.message);
+      const { quantity: quantityError, price: priceError } = err.response?.data ?? {};
+      setError(quantityError?.[0] ?? priceError?.[0] ?? err.message);
     } finally {
       setSubmitting(false);
     }
@@ -221,7 +229,7 @@ const AddStocks = () => {
             type="number"
             step="any"
             min="0"
-            hint="Leave empty to use the closing price for the selected date"
+            hint={priceHint(assetType, transactionType)}
             value={price}
             onChange={setPrice}
           />

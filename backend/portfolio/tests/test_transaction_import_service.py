@@ -211,6 +211,18 @@ class ImportNormalizedTransactionsTests(TestCase):
 
         m_svc.return_value.rebuild_from.assert_called_once_with(self.user, date(2026, 1, 2))
 
+    def test_row_without_any_price_is_reported_and_others_are_saved(self):
+        rows = [self._row("BUY", 1.0, 1, 1), self._row("BUY", 1.0, 2, 2)]
+        rows[0].price = None
+
+        with patch(
+            "portfolio.services.transaction_service.resolve_price_for_date", return_value=None
+        ):
+            result = import_normalized_transactions(self.user, rows, rebuild_snapshots=False)
+
+        self.assertEqual([o.status for o in result.outcomes], ["error", "created"])
+        self.assertIn("No market price", result.outcomes[0].message)
+
     def test_market_price_is_saved_in_its_own_currency_not_the_files(self):
         row = self._row("BUY", 1.0, 5, 1)
         row.price, row.currency = None, "USD"

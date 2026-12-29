@@ -487,6 +487,64 @@ class CreateTransactionPriceTests(ApiTestCase):
 
         self.assertEqual(saved, (Decimal("10"), "USD"))
 
+    def test_missing_price_without_quotes_is_rejected(self):
+        Asset.objects.create(symbol="AAPL", name="Apple", asset_type=Asset.AssetType.STOCKS)
+
+        with patch(f"{PRICES}.get_price_history", return_value={}):
+            response = self.client.post(
+                reverse("transactions"),
+                {
+                    "symbol": "AAPL",
+                    "asset_type": "stocks",
+                    "quantity": "1",
+                    "date": "2026-01-15",
+                },
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("price", response.data)
+        self.assertFalse(Transactions.objects.exists())
+
+
+class CreateBondTransactionPriceTests(ApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.bond = self.make_bond()  # 5% a year, capitalized annually
+
+    def post(self, side, day, **data):
+        response = self.client.post(
+            reverse("transactions"),
+            {
+                "product": self.bond.id,
+                "transactionType": side,
+                "quantity": "1",
+                "date": day,
+                **data,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        saved = Transactions.objects.latest("id")
+        return saved.price, saved.currency
+
+    def test_buy_without_price_uses_face_value(self):
+        for empty in ({}, {"price": None}, {"price": "0"}):
+            with self.subTest(empty):
+                self.assertEqual(self.post("B", "2025-01-10", **empty), (Decimal("100"), "PLN"))
+
+        position = UserAsset.objects.get()
+        self.assertEqual(position.average_purchase_price, Decimal("100"))
+
+    def test_sell_without_price_adds_interest_until_the_sale(self):
+        self.post("B", "2024-01-10", quantity="2")
+
+        # Two years: 100 * 1.05 * 1.05
+        self.assertEqual(self.post("S", "2026-01-10"), (Decimal("110.25"), "PLN"))
+
+    def test_given_price_is_kept(self):
+        self.assertEqual(self.post("B", "2025-01-10", price="99.9")[0], Decimal("99.9"))
+
 
 @patch("portfolio.services.transaction_service.PortfolioSnapshotService")
 class CreateTransactionAssetTests(ApiTestCase):
