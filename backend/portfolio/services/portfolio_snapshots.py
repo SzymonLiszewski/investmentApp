@@ -10,8 +10,9 @@ import logging
 from datetime import date, timedelta
 from decimal import Decimal
 
-import pandas as pd
+from celery.exceptions import SoftTimeLimitExceeded
 from django.contrib.auth.models import User
+from django.db import transaction
 
 from base.infrastructure.db import PriceRepository
 from base.infrastructure.interfaces.market_data_fetcher import CryptoDataFetcher, StockDataFetcher
@@ -23,13 +24,24 @@ from .asset_manager import AssetManager
 logger = logging.getLogger(__name__)
 
 
-def _price_dict_to_series(prices: dict[date, Decimal]) -> pd.Series:
-    """Convert Dict[date, Decimal] from PriceRepository to pd.Series for _get_price_at_date."""
-    if not prices:
-        return pd.Series(dtype=float)
-    s = pd.Series({d: float(v) for d, v in prices.items()})
-    s.index = pd.DatetimeIndex(s.index)
-    return s.sort_index()
+# Prices are read from this many days before the first snapshot, so a range that
+# starts on a weekend or holiday still has an earlier close to use.
+_PRICE_LOOKBACK_DAYS = 10
+
+
+def _fill_forward(
+    prices: dict[date, Decimal], start_date: date, end_date: date
+) -> dict[date, Decimal]:
+    """Price for every day of the range: that day's close or the last earlier one."""
+    filled: dict[date, Decimal] = {}
+    last = None
+    day = start_date
+    while day <= end_date:
+        last = prices.get(day, last)
+        if last is not None:
+            filled[day] = last
+        day += timedelta(days=1)
+    return filled
 
 
 class PortfolioSnapshotService:
@@ -65,28 +77,72 @@ class PortfolioSnapshotService:
         """
         Build daily snapshots for *user* from *start_date* to *end_date*.
 
-        Existing snapshots in the range are overwritten (update_or_create).
+        Existing snapshots in the range are overwritten.
         Returns the list of created/updated ``PortfolioSnapshot`` instances.
+
+        Rebuilds of one user run one at a time and read the transactions only once
+        it is their turn, so an older rebuild cannot overwrite newer results.
         """
         currency = currency or self.currency
         end_date = min(end_date, date.today())
 
-        transactions = list(
+        # Prices are shared between users: fetch them before the transaction, so that
+        # two users' rebuilds don't hold price rows the other one is waiting for.
+        prices = self._fetch_missing_prices(
+            {}, self._transactions_until(user, end_date), start_date, end_date
+        )
+        with transaction.atomic():
+            # no_key: a plain FOR UPDATE would also block saving new transactions,
+            # which reference the user row
+            User.objects.select_for_update(no_key=True).get(pk=user.pk)
+            transactions = self._transactions_until(user, end_date)
+            if not transactions:
+                return []
+            # Usually nothing: only assets added since the first read
+            prices = self._fetch_missing_prices(prices, transactions, start_date, end_date)
+            return PortfolioSnapshot.objects.bulk_create(
+                self._daily_snapshots(user, transactions, prices, start_date, end_date, currency),
+                update_conflicts=True,
+                unique_fields=["user", "date", "currency"],
+                update_fields=["total_value", "total_invested"],
+            )
+
+    def fill_snapshots_to_today(self, user: User) -> list[PortfolioSnapshot]:
+        """
+        Add the days missing since the user's last snapshot. That last day is rebuilt
+        too, as it may have been saved before the day ended.
+        """
+        last_day = (
+            PortfolioSnapshot.objects.filter(user=user, currency=self.currency)
+            .order_by("-date")
+            .values_list("date", flat=True)
+            .first()
+        )
+        start_date = last_day or (
+            user.transactions.order_by("date").values_list("date", flat=True).first()
+        )
+        if start_date is None:
+            return []
+        return self.build_snapshots_for_user(user, start_date, date.today())
+
+    @staticmethod
+    def _transactions_until(user: User, end_date: date) -> list[Transactions]:
+        return list(
             Transactions.objects.filter(owner=user, date__lte=end_date)
             .select_related("product")
             .order_by("date", "id")
         )
 
-        if not transactions:
-            return []
-
-        prices = self._fetch_historical_prices(
-            self._symbols_of_type(transactions, "stocks"),
-            self._symbols_of_type(transactions, "cryptocurrencies"),
-            start_date,
-            end_date,
-        )
-
+    def _daily_snapshots(
+        self,
+        user: User,
+        transactions: list[Transactions],
+        prices: dict[str, dict[date, Decimal]],
+        start_date: date,
+        end_date: date,
+        currency: str,
+    ) -> list[PortfolioSnapshot]:
+        """Unsaved snapshots for each day of the range."""
         # Running total of net cash invested (BUY adds, SELL subtracts)
         total_invested = Decimal("0")
         tx_index = 0
@@ -99,16 +155,15 @@ class PortfolioSnapshotService:
                 total_invested += self._cash_flow(transactions[tx_index], currency)
                 tx_index += 1
 
-            snapshot, _ = PortfolioSnapshot.objects.update_or_create(
-                user=user,
-                date=current,
-                currency=currency,
-                defaults={
-                    "total_value": self._value_on(transactions, prices, current, currency),
-                    "total_invested": total_invested,
-                },
+            snapshots.append(
+                PortfolioSnapshot(
+                    user=user,
+                    date=current,
+                    currency=currency,
+                    total_value=self._value_on(transactions, prices, current, currency),
+                    total_invested=total_invested,
+                )
             )
-            snapshots.append(snapshot)
             current += timedelta(days=1)
 
         return snapshots
@@ -139,14 +194,14 @@ class PortfolioSnapshotService:
     def _value_on(
         self,
         transactions: list,
-        prices: dict[str, pd.Series],
+        prices: dict[str, dict[date, Decimal]],
         day: date,
         currency: str,
     ) -> Decimal:
         """Value of the positions held on *day*, at that day's prices."""
 
         def get_price(symbol):
-            return self._get_price_at_date(prices.get(symbol), day)
+            return prices.get(symbol, {}).get(day)
 
         return self.asset_manager.value_positions(
             self._reconstruct_positions(transactions, day),
@@ -159,38 +214,29 @@ class PortfolioSnapshotService:
     # Historical price fetching (delegates to dedicated fetchers)
     # ------------------------------------------------------------------
 
-    def _fetch_historical_prices(
+    def _fetch_missing_prices(
         self,
-        stock_symbols: list[str],
-        crypto_symbols: list[str],
+        known: dict[str, dict[date, Decimal]],
+        transactions: list[Transactions],
         start_date: date,
         end_date: date,
-    ) -> dict[str, pd.Series]:
+    ) -> dict[str, dict[date, Decimal]]:
         """
-        Fetch historical prices via PriceRepository (DB + fetcher fallback).
-        Returns a dict symbol -> pd.Series (date index, close prices) for use with _get_price_at_date.
+        *known* extended with the traded symbols it lacks, as symbol -> {day: price},
+        read via PriceRepository (DB + fetcher fallback).
         """
-        result: dict[str, pd.Series] = {}
-        repo = self.price_repository
-
-        for symbol in stock_symbols:
-            prices = repo.get_price_history(
-                symbol,
-                start_date,
-                end_date,
-                self.stock_data_fetcher,
-            )
-            result[symbol] = _price_dict_to_series(prices)
-
-        for symbol in crypto_symbols:
-            prices = repo.get_price_history(
-                symbol,
-                start_date,
-                end_date,
-                self.crypto_data_fetcher,
-            )
-            result[symbol] = _price_dict_to_series(prices)
-
+        result = dict(known)
+        first_day = start_date - timedelta(days=_PRICE_LOOKBACK_DAYS)
+        for asset_type, fetcher in (
+            ("stocks", self.stock_data_fetcher),
+            ("cryptocurrencies", self.crypto_data_fetcher),
+        ):
+            for symbol in self._symbols_of_type(transactions, asset_type):
+                if symbol not in result:
+                    history = self.price_repository.get_price_history(
+                        symbol, first_day, end_date, fetcher
+                    )
+                    result[symbol] = _fill_forward(history, first_day, end_date)
         return result
 
     # ------------------------------------------------------------------
@@ -237,37 +283,6 @@ class PortfolioSnapshotService:
             for asset, qty, pdate in positions.values()
         ]
 
-    # ------------------------------------------------------------------
-    # Price lookup helper
-    # ------------------------------------------------------------------
-
-    @staticmethod
-    def _get_price_at_date(
-        price_series: pd.Series | None,
-        target_date: date,
-    ) -> float | None:
-        """Return the Close price on *target_date* or the most recent earlier price."""
-        if price_series is None or price_series.empty:
-            return None
-
-        # Use date-only comparison to avoid "Invalid comparison between dtype=datetime64 and date"
-        def index_as_date(i):
-            return i.date() if hasattr(i, "date") else i
-
-        index_dates = [index_as_date(i) for i in price_series.index]
-        if target_date in index_dates:
-            pos = index_dates.index(target_date)
-            val = price_series.iloc[pos]
-            if pd.notna(val):
-                return float(val)
-
-        earlier_mask = [d <= target_date for d in index_dates]
-        if not any(earlier_mask):
-            return None
-        earlier = price_series.loc[earlier_mask]
-        val = earlier.iloc[-1]
-        return float(val) if pd.notna(val) else None
-
 
 def refresh_today_snapshot(user, currency: str) -> None:
     """Rebuild today's snapshot; a failure only leaves the stored one in place."""
@@ -278,3 +293,20 @@ def refresh_today_snapshot(user, currency: str) -> None:
         )
     except Exception:
         logger.exception("Refresh today snapshot failed")
+
+
+def fill_all_users_to_today(currency: str = "PLN") -> int:
+    """
+    Bring the snapshots of every user with transactions up to today; return how many
+    were written. A failure for one user is logged and does not stop the others.
+    """
+    service = PortfolioSnapshotService(currency=currency)
+    written = 0
+    for user in User.objects.filter(transactions__isnull=False).distinct():
+        try:
+            written += len(service.fill_snapshots_to_today(user))
+        except SoftTimeLimitExceeded:
+            raise  # the whole task is out of time, not just this user
+        except Exception:
+            logger.exception("Snapshot fill failed for user %s", user.pk)
+    return written

@@ -27,7 +27,7 @@ docker compose -f ./docker/docker-compose.demo.yml up
 - **App:** http://localhost:80 (Caddy proxies to frontend and backend).
 - Database is seeded with sample assets (stocks, crypto, bonds, economic data) and stored in volume `postgres_data_demo`.
 - Stock/crypto quotes and similar data come from the mock fetcher (deterministic test data), not live APIs.
-- No Redis/Celery here on purpose, to keep the demo zero-config - the forecast endpoints just fit a model on demand instead of using a nightly-trained one.
+- No Redis/Celery here on purpose, to keep the demo zero-config - the forecast endpoints just fit a model on demand instead of using a nightly-trained one. The portfolio value history is updated when a transaction is added or imported, but gets no new days in between.
 
 
 ### Quick start (Docker)
@@ -44,7 +44,7 @@ docker compose -f ./docker/docker-compose.dev.yml up --build
 
 Database and seed data are stored in volume `postgres_data_dev`.
 
-Also starts `redis` + `celery-worker` + `celery-beat` for background jobs - nightly retraining of the SARIMA/regression forecast models (schedule in `CELERY_BEAT_SCHEDULE`, `backend/backend/settings.py`). Trained model artifacts land in volume `ml_models`. Without these, forecast endpoints still work, just by fitting a model on demand instead of using a nightly-trained one.
+Also starts `redis` + `celery-worker` + `celery-beat` for background jobs - nightly retraining of the SARIMA/regression forecast models and a daily update of every user's portfolio value history (schedule in `CELERY_BEAT_SCHEDULE`, `backend/backend/settings.py`). Trained model artifacts land in volume `ml_models`. Without these, forecast endpoints still work, just by fitting a model on demand instead of using a nightly-trained one.
 
 
 ### Running without Docker
@@ -80,7 +80,7 @@ Also starts `redis` + `celery-worker` + `celery-beat` for background jobs - nigh
    uv run python manage.py runserver
    ```
 
-6. (Optional) Background jobs - nightly retraining of the forecast models runs via Celery; skip this and forecast endpoints just fit a model on demand instead. Needs Redis running locally, then in two more terminals:
+6. (Optional) Background jobs - nightly retraining of the forecast models and the daily update of the portfolio value history run via Celery; skip this and forecast endpoints just fit a model on demand, while the value history is updated only when a transaction is added or imported (or with `manage.py generate_snapshots`). Needs Redis running locally, then in two more terminals:
    ```bash
    uv run celery -A backend worker -l info
    uv run celery -A backend beat -l info
@@ -134,7 +134,7 @@ The same stack includes **Prometheus** + **Grafana** for basic metrics:
 - **Frontend (React)** - SPA talking to the Django API over REST; JWT authentication (token + refresh).
 - **Backend (Django)** - REST API split into apps: `base`, `portfolio`, `analytics`.
 - **Database** -  PostgreSQL
-- **Background jobs (Celery)** - nightly retraining of the SARIMA/regression forecast models, Redis as the broker (optional - see "Running the app" above).
+- **Background jobs (Celery)** - nightly retraining of the SARIMA/regression forecast models and a daily update of the portfolio value history, Redis as the broker (optional - see "Running the app" above).
 - **External APIs** - Alpha Vantage, Yahoo Finance, newsdata.
 
 ### Backend apps (`base` / `portfolio` / `analytics`)

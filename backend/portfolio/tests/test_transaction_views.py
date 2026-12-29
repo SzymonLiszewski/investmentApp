@@ -2,12 +2,14 @@
 Tests for the paths that create transactions: the POST endpoint and the demo seed.
 """
 
+from datetime import date, timedelta
 from decimal import Decimal
 from io import StringIO
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.management import call_command
+from django.test import override_settings
 from django.urls import reverse
 from rest_framework.test import APITestCase
 
@@ -44,7 +46,33 @@ class CreateTransactionViewTests(APITestCase):
         self.assertEqual(Transactions.objects.get().quantity, Decimal("2"))
         self.assertEqual(UserAsset.objects.get().quantity, Decimal("2"))
 
-    def test_post_oversell_returns_400_and_changes_nothing(self):
+    @override_settings(USE_MOCK_DATA_FETCHER=True)
+    def test_value_history_is_ready_right_after_post(self):
+        self.client.force_authenticate(self.user)
+        day = date.today() - timedelta(days=2)
+
+        self.client.post(
+            reverse("transactions"),
+            {
+                "symbol": "TEST.WA",
+                "asset_type": "stocks",
+                "transactionType": "B",
+                "quantity": "2",
+                "price": "10",
+                "date": day.isoformat(),
+            },
+            format="json",
+        )
+        history = self.client.get(reverse("portfolio_value_history")).data
+
+        self.assertEqual(
+            [point["date"] for point in history],
+            [(day + timedelta(days=i)).isoformat() for i in range(3)],
+        )
+        self.assertEqual({point["total_invested"] for point in history}, {20.0})
+
+    @patch("portfolio.services.transaction_service.PortfolioSnapshotService")
+    def test_post_oversell_returns_400_and_changes_nothing(self, snapshots):
         UserAsset.objects.create(owner=self.user, ownedAsset=self.asset, quantity=Decimal("1"))
         self.client.force_authenticate(self.user)
 
@@ -63,6 +91,7 @@ class CreateTransactionViewTests(APITestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertIn("quantity", response.data)
+        snapshots.assert_not_called()
         self.assertEqual(Transactions.objects.count(), 0)
         self.assertEqual(UserAsset.objects.get().quantity, Decimal("1"))
 

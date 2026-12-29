@@ -4,11 +4,13 @@ Unit tests for PortfolioSnapshotService.
 
 from datetime import date
 from decimal import Decimal
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pandas as pd
 from django.contrib.auth.models import User
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 
 from base.infrastructure.interfaces.market_data_fetcher import CryptoDataFetcher, StockDataFetcher
 from base.models import Asset, PriceHistory
@@ -343,6 +345,65 @@ class PortfolioSnapshotServiceTests(TestCase):
         self.assertEqual(len(snapshots), 3)
         for snap in snapshots:
             self.assertAlmostEqual(float(snap.total_value), 1500.0, places=2)
+
+    def _buy_stock(self, day):
+        Transactions.objects.create(
+            owner=self.user,
+            product=self.stock,
+            transactionType="B",
+            quantity=10,
+            price=150.0,
+            date=day,
+        )
+
+    def test_range_starting_on_weekend_uses_friday_price(self):
+        self._buy_stock(date(2026, 1, 2))
+        self.mock_stock_fetcher.get_historical_prices.return_value = {
+            "AAPL": _make_price_series([date(2026, 1, 2)], [150.0]),
+        }
+
+        snapshots = self.service.build_snapshots_for_user(
+            self.user, date(2026, 1, 4), date(2026, 1, 4)
+        )
+
+        self.assertEqual([snap.total_value for snap in snapshots], [Decimal("1500")])
+
+    def test_days_before_first_known_price_are_valued_at_zero(self):
+        self._buy_stock(date(2026, 1, 1))
+        self.mock_stock_fetcher.get_historical_prices.return_value = {
+            "AAPL": _make_price_series([date(2026, 1, 3)], [150.0]),
+        }
+
+        snapshots = self.service.build_snapshots_for_user(
+            self.user, date(2026, 1, 1), date(2026, 1, 3)
+        )
+
+        self.assertEqual([snap.total_value for snap in snapshots], [0, 0, Decimal("1500")])
+
+    def test_number_of_queries_does_not_grow_with_days(self):
+        self._buy_stock(date(2025, 1, 1))
+
+        def count_queries(end):
+            with CaptureQueriesContext(connection) as queries:
+                self.service.build_snapshots_for_user(self.user, date(2025, 1, 1), end)
+            return len(queries)
+
+        self.assertEqual(count_queries(date(2025, 1, 2)), count_queries(date(2025, 3, 1)))
+
+    def test_asset_added_while_waiting_for_the_lock_is_priced(self):
+        """Transactions are read again under the lock, with prices for new assets."""
+        self._buy_stock(date(2026, 1, 1))
+        self.mock_stock_fetcher.get_historical_prices.return_value = {
+            "AAPL": _make_price_series([date(2026, 1, 1)], [150.0]),
+        }
+        current = self.service._transactions_until(self.user, date(2026, 1, 1))
+
+        with patch.object(self.service, "_transactions_until", side_effect=[[], current]):
+            snapshots = self.service.build_snapshots_for_user(
+                self.user, date(2026, 1, 1), date(2026, 1, 1)
+            )
+
+        self.assertEqual(snapshots[0].total_value, Decimal("1500"))
 
 
 class PortfolioSnapshotCurrencyConversionTests(TestCase):
