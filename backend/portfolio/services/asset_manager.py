@@ -16,7 +16,7 @@ from portfolio.models import Transactions, UserAsset
 
 from .bond_valuation import bond_terms_from_asset
 from .calculators import AssetCalculator, BondCalculator, CryptoCalculator, StockCalculator
-from .currency_converter import CurrencyConverter
+from .currency_converter import CurrencyConverter, MissingFxRateError
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +70,8 @@ class AssetManager:
             as_of_date: When set, only transactions on or before this date are included.
 
         Returns:
-            Total cost in asset's native currency, or None if no transactions.
+            Total cost in asset's native currency, or None if there are no transactions
+            or an exchange rate is missing.
         """
         native_currency = self._get_native_currency(asset)
         q = Transactions.objects.filter(owner=user, product=asset)
@@ -86,8 +87,9 @@ class AssetManager:
             tx_currency = getattr(tx, "currency", None) or native_currency
             if tx_currency != native_currency and amount > 0:
                 converted = self.currency_converter.convert(amount, tx_currency, native_currency)
-                if converted is not None:
-                    amount = converted
+                if converted is None:
+                    return None
+                amount = converted
             if tx.transactionType == "B":  # BUY
                 cost += amount
                 qty += qty_tx
@@ -209,7 +211,6 @@ class AssetManager:
         """
         asset = user_asset.ownedAsset
         quantity = user_asset.quantity
-        stored_average = None
 
         if quantity > 0 and user_asset.average_purchase_price is not None and user_asset.currency:
             total = self._convert(
@@ -217,15 +218,13 @@ class AssetManager:
             )
             if total is not None:
                 return total, total / quantity
-            # Shown unconverted if the transactions give nothing either
-            stored_average = user_asset.average_purchase_price
 
         cost_basis = self._get_cost_basis(user, asset, quantity)
         if cost_basis is None or cost_basis <= 0:
-            return None, stored_average
+            return None, None
         total = self._convert(cost_basis, self._get_native_currency(asset), currency)
         if total is None or not quantity:
-            return total, stored_average
+            return total, None
         return total, total / quantity
 
     def _convert(self, amount: Decimal, from_currency: str, to_currency: str) -> Decimal | None:
@@ -269,6 +268,7 @@ class AssetManager:
         get_price: Callable[[str], Decimal | None],
         valuation_date: date | None = None,
         target_currency: str | None = None,
+        convert: Callable[[Decimal, str, str], Decimal | None] | None = None,
     ) -> Decimal:
         """
         Calculate the total value of a list of positions.
@@ -293,12 +293,18 @@ class AssetManager:
                 (e.g. 'PLN', 'USD').  When set, each position is
                 converted from its native currency to *target_currency*.
                 ``None`` means no conversion (backward-compatible).
+            convert: Callable (amount, from, to) used for the conversion, e.g. at
+                the rate of a past day. Defaults to the current rate.
 
         Returns:
             Total portfolio value as Decimal.
+
+        Raises:
+            MissingFxRateError: a position cannot be converted.
         """
         total = Decimal("0")
         val_date = valuation_date or date.today()
+        convert = convert or self.currency_converter.convert
 
         for pos in positions:
             asset = pos["asset"]
@@ -329,13 +335,16 @@ class AssetManager:
             if position_value > 0 and target_currency:
                 native_currency = self._get_native_currency(asset)
                 if native_currency != target_currency:
-                    converted = self.currency_converter.convert(
+                    converted = convert(
                         position_value,
                         native_currency,
                         target_currency,
                     )
-                    if converted is not None:
-                        position_value = converted
+                    if converted is None:
+                        raise MissingFxRateError(
+                            f"No {native_currency}/{target_currency} rate on {val_date}"
+                        )
+                    position_value = converted
 
             total += position_value
 

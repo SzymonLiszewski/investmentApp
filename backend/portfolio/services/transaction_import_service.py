@@ -163,7 +163,7 @@ def _save_row(
             quantity=Decimal(str(row.quantity)),
             price=price if price is not None else Decimal("0"),
             date=row.trade_date,
-            currency=row.currency or market_currency,
+            currency=market_currency or row.currency,
             external_id=_normalize_external_id(row.external_id),
         )
     except IntegrityError as e:
@@ -213,12 +213,7 @@ def _rebuild_snapshots_after_import(
     if min_trade_date is None:
         return
     try:
-        service = PortfolioSnapshotService()
-        service.build_snapshots_for_user(
-            user=user,
-            start_date=min_trade_date,
-            end_date=date.today(),
-        )
+        PortfolioSnapshotService().rebuild_from(user, min_trade_date)
     except Exception:
         logger.exception("Snapshot rebuild failed after transaction import")
 

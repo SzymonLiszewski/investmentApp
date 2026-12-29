@@ -13,6 +13,7 @@ from base.models import Asset
 from portfolio.models import Transactions, UserAsset
 from portfolio.services.asset_manager import AssetManager
 from portfolio.services.calculators import BondCalculator, StockCalculator
+from portfolio.services.currency_converter import MissingFxRateError
 
 
 class TestAssetManager(TestCase):
@@ -692,8 +693,7 @@ class TestValuePositionsCurrencyConversion(TestCase):
         # 6000 (AAPL converted) + 1000 (CDR.WA native) + 300 (bond native)
         self.assertEqual(total, Decimal("7300"))
 
-    def test_conversion_failure_keeps_native_value(self):
-        """When CurrencyConverter returns None, native value is used."""
+    def test_missing_rate_raises_instead_of_keeping_native_value(self):
         self.mock_converter.convert.return_value = None
 
         positions = [{"asset": self.stock_us, "quantity": 10}]
@@ -701,14 +701,8 @@ class TestValuePositionsCurrencyConversion(TestCase):
         def get_price(sym):
             return Decimal("150")
 
-        total = self.manager.value_positions(
-            positions,
-            get_price,
-            target_currency="PLN",
-        )
-
-        # Fallback: original 1500 (unconverted) is kept
-        self.assertEqual(total, Decimal("1500"))
+        with self.assertRaises(MissingFxRateError):
+            self.manager.value_positions(positions, get_price, target_currency="PLN")
 
 
 class TestInferStockCurrency(TestCase):

@@ -80,7 +80,7 @@ Also starts `redis` + `celery-worker` + `celery-beat` for background jobs - nigh
    uv run python manage.py runserver
    ```
 
-6. (Optional) Background jobs - nightly retraining of the forecast models and the daily update of the portfolio value history run via Celery; skip this and forecast endpoints just fit a model on demand, while the value history is updated only when a transaction is added or imported (or with `manage.py generate_snapshots`). Needs Redis running locally, then in two more terminals:
+6. (Optional) Background jobs - nightly retraining of the forecast models and the daily update of the portfolio value history run via Celery; skip this and forecast endpoints just fit a model on demand, while the value history is updated only when a transaction is added or imported (or with `manage.py generate_snapshots`; `--backfill` rebuilds the whole history, e.g. to convert old snapshots at historical exchange rates). Needs Redis running locally, then in two more terminals:
    ```bash
    uv run celery -A backend worker -l info
    uv run celery -A backend beat -l info

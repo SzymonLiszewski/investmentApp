@@ -101,16 +101,16 @@ def _validated(serializer):
 
 def get_target_currency_for_user(user) -> str:
     """
-    Return the currency to use for this user: from the most recent snapshot,
-    or default 'PLN' if they have no snapshots.
+    Return the currency to use for this user: PLN, unless all their snapshots are in
+    another one. Snapshots in other currencies are also saved just for viewing.
     """
-    latest = (
+    currencies = set(
         PortfolioSnapshot.objects.filter(user=user)
-        .order_by("-date")
+        .order_by()
         .values_list("currency", flat=True)
-        .first()
+        .distinct()
     )
-    return latest or "PLN"
+    return min(currencies) if currencies and "PLN" not in currencies else "PLN"
 
 
 def _get_price_at_date(
@@ -201,7 +201,8 @@ def resolve_price_and_currency(  # noqa: PLR0913
     """
     Return (price, currency) for a new transaction. A missing price of a stock or
     cryptocurrency is taken from market data and converted to the user's snapshot
-    currency; the returned currency is None when the given price is kept.
+    currency at the trade date's rate, or kept in its own currency without one.
+    The returned currency is None when the given price is kept.
     """
     price = Decimal(str(price_value)) if price_value is not None else None
     if price is not None and price > 0:
@@ -224,9 +225,19 @@ def resolve_price_and_currency(  # noqa: PLR0913
     target_currency = get_target_currency_for_user(user)
     native_currency = AssetManager(default_currency=target_currency)._get_native_currency(asset)
     if native_currency != target_currency:
-        converted = CurrencyConverter().convert(market_price, native_currency, target_currency)
-        if converted is not None:
-            market_price = converted
+        rates = CurrencyConverter().get_daily_rates(
+            native_currency, target_currency, trade_date, trade_date
+        )
+        if trade_date not in rates:
+            logger.warning(
+                "No %s/%s rate on %s, transaction price kept in %s",
+                native_currency,
+                target_currency,
+                trade_date,
+                native_currency,
+            )
+            return market_price, native_currency
+        market_price *= rates[trade_date]
     return market_price, target_currency
 
 
@@ -262,11 +273,7 @@ def create_transaction(user, data) -> Transactions:
     )
 
     try:
-        PortfolioSnapshotService().build_snapshots_for_user(
-            user=user,
-            start_date=tx.date,
-            end_date=date.today(),
-        )
+        PortfolioSnapshotService().rebuild_from(user, tx.date)
     except Exception:
         logger.exception("Snapshot rebuild failed after transaction creation")
     return tx

@@ -2,7 +2,7 @@
 Unit tests for PortfolioSnapshotService.
 """
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from unittest.mock import Mock, patch
 
@@ -12,10 +12,15 @@ from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 
-from base.infrastructure.interfaces.market_data_fetcher import CryptoDataFetcher, StockDataFetcher
+from base.infrastructure.interfaces.market_data_fetcher import (
+    CryptoDataFetcher,
+    FXDataFetcher,
+    StockDataFetcher,
+)
 from base.models import Asset, PriceHistory
 from portfolio.models import PortfolioSnapshot, Transactions
 from portfolio.services.asset_manager import AssetManager
+from portfolio.services.currency_converter import CurrencyConverter
 from portfolio.services.portfolio_snapshots import PortfolioSnapshotService
 
 
@@ -407,20 +412,15 @@ class PortfolioSnapshotServiceTests(TestCase):
 
 
 class PortfolioSnapshotCurrencyConversionTests(TestCase):
-    """Tests for currency conversion within snapshot building."""
+    """Snapshots are converted at the exchange rate of their day."""
+
+    # Thursday to Saturday
+    DAYS = (date(2026, 1, 1), date(2026, 1, 2), date(2026, 1, 3))
 
     def setUp(self):
         self.user = User.objects.create_user("testuser", "test@test.com", "pass")
-        self.stock_us = Asset.objects.create(
-            symbol="AAPL",
-            name="Apple Inc.",
-            asset_type="stocks",
-        )
-        self.stock_wa = Asset.objects.create(
-            symbol="CDR.WA",
-            name="CD Projekt",
-            asset_type="stocks",
-        )
+        self.stock_us = Asset.objects.create(symbol="AAPL", name="Apple", asset_type="stocks")
+        self.stock_wa = Asset.objects.create(symbol="CDR.WA", name="CDR", asset_type="stocks")
         self.bond = Asset.objects.create(
             name="Bond EDO1234",
             asset_type="bonds",
@@ -428,170 +428,141 @@ class PortfolioSnapshotCurrencyConversionTests(TestCase):
             face_value=Decimal("100.00"),
             maturity_date=date(2030, 1, 1),
         )
+        self.stock_fetcher = Mock(spec=StockDataFetcher)
+        self.stock_fetcher.get_historical_prices.side_effect = lambda symbols, *_: {
+            symbols[0]: _make_price_series([self.DAYS[0]], [150.0])
+        }
+        self.fx_fetcher = Mock(spec=FXDataFetcher)
 
-        self.mock_stock_fetcher = Mock(spec=StockDataFetcher)
-        self.mock_crypto_fetcher = Mock(spec=CryptoDataFetcher)
-        self.mock_stock_fetcher.get_historical_prices.return_value = {}
-        self.mock_crypto_fetcher.get_historical_prices.return_value = {}
+    def _service(self, currency, rates):
+        """Service with the given {(from, to): {day: rate}} quotes."""
 
-    def _make_service(self, currency, mock_converter):
-        """Create a PortfolioSnapshotService with a mocked CurrencyConverter."""
+        def get_series(from_currency, to_currency, start, end):
+            quotes = rates.get((from_currency, to_currency), {})
+            quotes = {day: rate for day, rate in quotes.items() if start <= day <= end}
+            if not quotes:
+                return None
+            return pd.Series(quotes.values(), index=pd.DatetimeIndex(quotes.keys()))
+
+        self.fx_fetcher.get_historical_fx_series.side_effect = get_series
         asset_manager = AssetManager(default_currency=currency)
-        asset_manager.currency_converter = mock_converter
+        asset_manager.currency_converter = CurrencyConverter(self.fx_fetcher)
         return PortfolioSnapshotService(
             currency=currency,
-            stock_data_fetcher=self.mock_stock_fetcher,
-            crypto_data_fetcher=self.mock_crypto_fetcher,
+            stock_data_fetcher=self.stock_fetcher,
+            crypto_data_fetcher=Mock(spec=CryptoDataFetcher),
             asset_manager=asset_manager,
         )
 
-    def test_us_stock_converted_to_pln(self):
-        """US stock snapshot in PLN converts from USD."""
-        mock_converter = Mock()
-        mock_converter.convert.return_value = Decimal("6000")  # 1500 USD → 6000 PLN
-
-        service = self._make_service("PLN", mock_converter)
-
+    def _buy(self, asset, day=DAYS[0], quantity=10, price=100, currency=None):
         Transactions.objects.create(
             owner=self.user,
-            product=self.stock_us,
-            transactionType="B",
-            quantity=10,
-            price=150.0,
-            date=date(2026, 1, 1),
+            product=asset,
+            quantity=quantity,
+            price=price,
+            date=day,
+            currency=currency,
         )
-        self.mock_stock_fetcher.get_historical_prices.return_value = {
-            "AAPL": _make_price_series([date(2026, 1, 1)], [150.0]),
+
+    def _build(self, service, start=DAYS[0], end=DAYS[2]):
+        service.build_snapshots_for_user(self.user, start, end)
+        return self._saved(service.currency)
+
+    def _saved(self, currency="PLN"):
+        """{day of month: (value, invested)} of the saved snapshots."""
+        return {
+            snap.date.day: (snap.total_value, snap.total_invested)
+            for snap in PortfolioSnapshot.objects.filter(currency=currency)
         }
 
-        snapshots = service.build_snapshots_for_user(
-            self.user,
-            date(2026, 1, 1),
-            date(2026, 1, 1),
-            currency="PLN",
+    def test_value_uses_rate_of_the_day_and_invested_that_of_the_transaction(self):
+        self._buy(self.stock_us)
+        rates = {("USD", "PLN"): dict(zip(self.DAYS, (4.0, 5.0, 6.0), strict=True))}
+
+        self.assertEqual(
+            self._build(self._service("PLN", rates)),
+            {1: (6000, 4000), 2: (7500, 4000), 3: (9000, 4000)},
         )
 
-        self.assertEqual(len(snapshots), 1)
-        self.assertAlmostEqual(float(snapshots[0].total_value), 6000.0, places=2)
-        mock_converter.convert.assert_called_with(
-            Decimal("1500"),
-            "USD",
-            "PLN",
-        )
+    def test_same_currency_needs_no_rates(self):
+        self._buy(self.stock_wa)
 
-    def test_wa_stock_no_conversion_in_pln(self):
-        """Warsaw stock snapshot in PLN — no conversion needed."""
-        mock_converter = Mock()
-        service = self._make_service("PLN", mock_converter)
-
-        Transactions.objects.create(
-            owner=self.user,
-            product=self.stock_wa,
-            transactionType="B",
-            quantity=5,
-            price=200.0,
-            date=date(2026, 1, 1),
-        )
-        self.mock_stock_fetcher.get_historical_prices.return_value = {
-            "CDR.WA": _make_price_series([date(2026, 1, 1)], [200.0]),
-        }
-
-        snapshots = service.build_snapshots_for_user(
-            self.user,
-            date(2026, 1, 1),
-            date(2026, 1, 1),
-            currency="PLN",
-        )
-
-        self.assertEqual(len(snapshots), 1)
-        self.assertAlmostEqual(float(snapshots[0].total_value), 1000.0, places=2)
-        mock_converter.convert.assert_not_called()
+        self.assertEqual(self._build(self._service("PLN", {}))[1], (1500, 1000))
+        self.fx_fetcher.get_historical_fx_series.assert_not_called()
 
     def test_bond_converted_to_usd(self):
-        """Bond snapshot in USD converts from PLN."""
-        mock_converter = Mock()
-        mock_converter.convert.return_value = Decimal("125")  # 500 PLN → 125 USD
+        self._buy(self.bond, quantity=5)
+        rates = {("PLN", "USD"): {self.DAYS[0]: 0.25}}
 
-        service = self._make_service("USD", mock_converter)
+        self.assertEqual(self._build(self._service("USD", rates))[1], (125, 125))
 
-        Transactions.objects.create(
-            owner=self.user,
-            product=self.bond,
-            transactionType="B",
-            quantity=5,
-            price=100.0,
-            date=date(2026, 1, 1),
-        )
+    def test_mixed_portfolio(self):
+        for asset in (self.stock_us, self.stock_wa, self.bond):
+            self._buy(asset)
+        rates = {("USD", "PLN"): {self.DAYS[0]: 4.0}}
 
-        snapshots = service.build_snapshots_for_user(
-            self.user,
-            date(2026, 1, 1),
-            date(2026, 1, 1),
-            currency="USD",
-        )
+        # 1500 USD + 1500 PLN + 1000 PLN
+        self.assertEqual(self._build(self._service("PLN", rates))[1], (8500, 6000))
 
-        self.assertEqual(len(snapshots), 1)
-        self.assertAlmostEqual(float(snapshots[0].total_value), 125.0, places=2)
-        # convert may be called for total_invested and for position value (e.g. twice)
-        self.assertGreaterEqual(mock_converter.convert.call_count, 1)
-        calls = mock_converter.convert.call_args_list
-        pln_to_usd_500 = [
-            c for c in calls if c[0][1] == "PLN" and c[0][2] == "USD" and float(c[0][0]) == 500.0
-        ]
-        self.assertTrue(pln_to_usd_500, f"Expected convert(500, 'PLN', 'USD') in {calls}")
+    def test_one_day_without_quote_uses_the_previous_rate(self):
+        self._buy(self.stock_us)
+        rates = {("USD", "PLN"): {self.DAYS[0]: 4.0, self.DAYS[2]: 6.0}}
 
-    def test_mixed_portfolio_conversion(self):
-        """US stock + WA stock + bond with target PLN."""
+        self.assertEqual(self._build(self._service("PLN", rates))[2], (6000, 4000))
 
-        def mock_convert(amount, from_cur, to_cur):
-            if from_cur == "USD" and to_cur == "PLN":
-                return amount * Decimal("4")
-            return amount
+    def test_range_starting_on_weekend_uses_friday_rate(self):
+        self._buy(self.stock_us, day=self.DAYS[2])
+        rates = {("USD", "PLN"): {self.DAYS[1]: 5.0}}
 
-        mock_converter = Mock()
-        mock_converter.convert.side_effect = mock_convert
+        saved = self._build(self._service("PLN", rates), start=self.DAYS[2])
 
-        service = self._make_service("PLN", mock_converter)
+        self.assertEqual(saved, {3: (7500, 5000)})
 
-        Transactions.objects.create(
-            owner=self.user,
-            product=self.stock_us,
-            transactionType="B",
-            quantity=10,
-            price=150.0,
-            date=date(2026, 1, 1),
-        )
-        Transactions.objects.create(
-            owner=self.user,
-            product=self.stock_wa,
-            transactionType="B",
-            quantity=5,
-            price=200.0,
-            date=date(2026, 1, 1),
-        )
-        Transactions.objects.create(
-            owner=self.user,
-            product=self.bond,
-            transactionType="B",
-            quantity=3,
-            price=100.0,
-            date=date(2026, 1, 1),
-        )
+    def test_without_any_rates_nothing_wrong_is_saved_and_old_snapshots_go(self):
+        self._buy(self.stock_us)
+        PortfolioSnapshot.objects.create(user=self.user, date=self.DAYS[1], total_value=1)
 
-        self.mock_stock_fetcher.get_historical_prices.return_value = {
-            "AAPL": _make_price_series([date(2026, 1, 1)], [150.0]),
-            "CDR.WA": _make_price_series([date(2026, 1, 1)], [200.0]),
-        }
+        with self.assertLogs("portfolio.services.portfolio_snapshots", "WARNING"):
+            saved = self._build(self._service("PLN", {}))
 
-        snapshots = service.build_snapshots_for_user(
-            self.user,
-            date(2026, 1, 1),
-            date(2026, 1, 1),
-            currency="PLN",
-        )
+        self.assertEqual(saved, {})
 
-        # AAPL: 10×150 = 1500 USD → 6000 PLN
-        # CDR.WA: 5×200 = 1000 PLN (no conversion)
-        # Bond: 3×100 = 300 PLN (no conversion)
-        self.assertEqual(len(snapshots), 1)
-        self.assertAlmostEqual(float(snapshots[0].total_value), 7300.0, places=2)
+    def test_days_after_a_week_without_rates_are_left_out(self):
+        self._buy(self.stock_us)
+        rates = {("USD", "PLN"): {self.DAYS[0]: 4.0, date(2026, 1, 12): 5.0}}
+
+        saved = self._build(self._service("PLN", rates), end=date(2026, 1, 13))
+
+        self.assertEqual(sorted(saved), [1, 2, 3, 4, 5, 6, 7, 8, 12, 13])
+
+    def test_transaction_without_rate_leaves_out_all_later_days(self):
+        self._buy(self.stock_wa)
+        self._buy(self.stock_wa, day=self.DAYS[1], currency="EUR")
+
+        self.assertEqual(self._build(self._service("PLN", {})), {1: (1500, 1000)})
+
+    def test_fill_adds_days_that_had_no_rate_before(self):
+        today = date.today()
+        self._buy(self.stock_us, day=today - timedelta(days=3))
+        self._service("PLN", {}).fill_snapshots_to_today(self.user)
+        self.assertEqual(self._saved(), {})
+        rates = {("USD", "PLN"): {today - timedelta(days=3): 4.0}}
+
+        self._service("PLN", rates).fill_snapshots_to_today(self.user)
+
+        self.assertEqual(len(self._saved()), 4)
+
+    def test_new_transaction_removes_later_snapshots_in_other_currencies(self):
+        today = date.today()
+        days = [today - timedelta(days=n) for n in (3, 2, 1)]
+        self._buy(self.stock_wa, day=days[0])
+        for day in days:
+            PortfolioSnapshot.objects.create(
+                user=self.user, date=day, currency="USD", total_value=1
+            )
+
+        self._service("PLN", {}).rebuild_from(self.user, days[1])
+
+        in_usd = PortfolioSnapshot.objects.filter(currency="USD")
+        self.assertEqual([snap.date for snap in in_usd], [days[0]])
+        self.assertEqual(PortfolioSnapshot.objects.filter(currency="PLN").count(), 3)

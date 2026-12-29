@@ -1,6 +1,7 @@
 """Tests for transaction_import_service (normalized row import)."""
 
 from datetime import date
+from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth.models import User
@@ -38,7 +39,6 @@ class ImportNormalizedTransactionsTests(TestCase):
         with patch(
             "portfolio.services.transaction_import_service.PortfolioSnapshotService"
         ) as m_svc:
-            m_svc.return_value.build_snapshots_for_user = MagicMock()
             result = import_normalized_transactions(self.user, rows, rebuild_snapshots=True)
 
         self.assertEqual(result.created_count, 1)
@@ -55,7 +55,7 @@ class ImportNormalizedTransactionsTests(TestCase):
 
         ua = UserAsset.objects.get(owner=self.user, ownedAsset=self.asset)
         self.assertEqual(ua.quantity, 10.0)
-        m_svc.return_value.build_snapshots_for_user.assert_called_once()
+        m_svc.return_value.rebuild_from.assert_called_once()
 
     def test_skips_duplicate_external_id(self):
         Transactions.objects.create(
@@ -209,9 +209,20 @@ class ImportNormalizedTransactionsTests(TestCase):
         ) as m_svc:
             import_normalized_transactions(self.user, rows)
 
-        m_svc.return_value.build_snapshots_for_user.assert_called_once_with(
-            user=self.user, start_date=date(2026, 1, 2), end_date=date.today()
-        )
+        m_svc.return_value.rebuild_from.assert_called_once_with(self.user, date(2026, 1, 2))
+
+    def test_market_price_is_saved_in_its_own_currency_not_the_files(self):
+        row = self._row("BUY", 1.0, 5, 1)
+        row.price, row.currency = None, "USD"
+
+        with patch(
+            "portfolio.services.transaction_service.resolve_price_for_date",
+            return_value=Decimal("50"),
+        ):
+            import_normalized_transactions(self.user, [row], rebuild_snapshots=False)
+
+        tx = Transactions.objects.get()
+        self.assertEqual((tx.price, tx.currency), (Decimal("50"), "PLN"))
 
     def test_newest_first_file_is_processed_by_date(self):
         rows = [

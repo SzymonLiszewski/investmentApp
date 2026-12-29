@@ -39,9 +39,10 @@ class FillPortfolioSnapshotsTests(TestCase):
         )
         return user
 
-    def _snapshot(self, user, days_ago):
+    def _snapshot(self, user, days_ago, currency="PLN"):
         return PortfolioSnapshot.objects.create(
             user=user,
+            currency=currency,
             date=self.today - timedelta(days=days_ago),
             total_value=Decimal("1"),
             total_invested=Decimal("1"),
@@ -52,7 +53,7 @@ class FillPortfolioSnapshotsTests(TestCase):
         return [(self.today - day).days for day in days]
 
     def test_adds_days_missing_since_last_snapshot(self):
-        user = self._user_with_buy("away", days_ago=10)
+        user = self._user_with_buy("away", days_ago=5)
         older, last = self._snapshot(user, 5), self._snapshot(user, 4)
 
         fill_portfolio_snapshots.delay()
@@ -62,6 +63,26 @@ class FillPortfolioSnapshotsTests(TestCase):
         last.refresh_from_db()
         self.assertEqual(older.total_invested, Decimal("1"))
         self.assertEqual(last.total_invested, Decimal("10"))
+
+    def test_fills_gap_in_the_middle(self):
+        user = self._user_with_buy("gap", days_ago=3)
+        for days_ago in (3, 1, 0):
+            self._snapshot(user, days_ago)
+
+        fill_portfolio_snapshots.delay()
+
+        self.assertEqual(self._days_ago(user), [3, 2, 1, 0])
+
+    def test_currencies_viewed_before_are_updated_too(self):
+        user = self._user_with_buy("usd", days_ago=2)
+        self._snapshot(user, 2, currency="USD")
+
+        fill_portfolio_snapshots.delay()
+
+        for currency in ("PLN", "USD"):
+            snapshots = PortfolioSnapshot.objects.filter(user=user, currency=currency)
+            self.assertEqual(snapshots.count(), 3, currency)
+        self.assertFalse(PortfolioSnapshot.objects.filter(currency="EUR").exists())
 
     def test_user_without_snapshots_gets_history_from_first_transaction(self):
         user = self._user_with_buy("new", days_ago=3)

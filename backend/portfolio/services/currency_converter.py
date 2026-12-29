@@ -6,17 +6,27 @@ yfinance when no fetcher is provided (backward compatibility).
 """
 
 import logging
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING, Optional
 
 import pandas as pd
 import yfinance as yf
 
+from portfolio.utils import fill_forward
+
 if TYPE_CHECKING:
     from base.infrastructure.interfaces.market_data_fetcher import FXDataFetcher
 
 logger = logging.getLogger(__name__)
+
+# There are no quotes on weekends and holidays, so the last earlier rate is used, but
+# not an older one than this: a longer gap means that data is missing.
+MAX_RATE_AGE_DAYS = 7
+
+
+class MissingFxRateError(Exception):
+    """There is no exchange rate to convert an amount with."""
 
 
 def _get_default_fx_fetcher():
@@ -42,6 +52,8 @@ class CurrencyConverter:
                 _fetch_rate (current rate).
         """
         self._cache: dict[str, Decimal] = {}
+        # (from, to) -> (first day, last day, rates)
+        self._daily_cache: dict[tuple[str, str], tuple[date, date, dict[date, Decimal]]] = {}
         self._fx_fetcher = fx_fetcher
 
     def _get_fx_fetcher(self) -> Optional["FXDataFetcher"]:
@@ -94,6 +106,7 @@ class CurrencyConverter:
     def clear_cache(self):
         """Clear the exchange rate cache."""
         self._cache.clear()
+        self._daily_cache.clear()
 
     def _get_cached_rate(
         self,
@@ -156,26 +169,56 @@ class CurrencyConverter:
             return None
         return fetcher.get_historical_fx_series(from_currency, to_currency, start_date, end_date)
 
-    def convert_series(
+    def get_daily_rates(
         self,
-        series: pd.Series,
         from_currency: str,
         to_currency: str,
         start_date: date,
         end_date: date,
-    ) -> pd.Series:
+    ) -> dict[date, Decimal]:
         """
-        Convert a time series of amounts from one currency to another using
-        historical FX rates (one rate per date). amount_from * rate = amount_to.
+        Exchange rate for each day of the range. Weekends and holidays get the last
+        earlier rate; days without a rate from the past week are left out.
+        """
+        key = (from_currency, to_currency)
+        cached = self._daily_cache.get(key)
+        if cached is None or start_date < cached[0] or end_date > cached[1]:
+            if cached is not None:
+                start_date, end_date = min(start_date, cached[0]), max(end_date, cached[1])
+            rates = self._fetch_daily_rates(from_currency, to_currency, start_date, end_date)
+            if not rates:
+                return {}  # not cached: the source may be down only for a moment
+            cached = self._daily_cache[key] = (start_date, end_date, rates)
+        return cached[2]
 
-        If conversion fails or same currency, returns the original series unchanged.
+    def _fetch_daily_rates(
+        self, from_currency: str, to_currency: str, start_date: date, end_date: date
+    ) -> dict[date, Decimal]:
+        first_day = start_date - timedelta(days=MAX_RATE_AGE_DAYS)
+        series = self.get_historical_fx_series(from_currency, to_currency, first_day, end_date)
+        if series is None:
+            return {}
+        quotes = {
+            pd.Timestamp(day).date(): Decimal(str(rate))
+            for day, rate in series.items()
+            if pd.notna(rate) and rate > 0
+        }
+        filled = fill_forward(quotes, first_day, end_date, MAX_RATE_AGE_DAYS)
+        return {day: rate for day, rate in filled.items() if day >= start_date}
+
+    def convert_series(self, series: pd.Series, from_currency: str, to_currency: str) -> pd.Series:
         """
-        if from_currency == to_currency:
+        Convert a time series of amounts, each at the rate of its day.
+        Raises MissingFxRateError if any of the days has no rate.
+        """
+        if from_currency == to_currency or series.empty:
             return series
-        fx_series = self.get_historical_fx_series(from_currency, to_currency, start_date, end_date)
-        if fx_series is None or fx_series.empty:
-            return series
-        fx_aligned = fx_series.reindex(series.index).ffill().bfill()
-        fx_aligned = fx_aligned.replace(0, float("nan")).fillna(1.0)
-        converted = series * fx_aligned
-        return converted.fillna(series)
+        days = [timestamp.date() for timestamp in series.index]
+        rates = self.get_daily_rates(from_currency, to_currency, min(days), max(days))
+        missing = [day for day in days if day not in rates]
+        if missing:
+            raise MissingFxRateError(
+                f"No {from_currency}/{to_currency} rate for {len(missing)} day(s), "
+                f"first {missing[0]}"
+            )
+        return series * [float(rates[day]) for day in days]
