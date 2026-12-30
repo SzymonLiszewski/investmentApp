@@ -1,3 +1,4 @@
+import { marketFetch } from '../../api/client';
 /* eslint-disable react/prop-types */
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -13,7 +14,8 @@ const TickerCard = ({ name, ticker }) => {
     let cancelled = false;
     const getData = async () => {
       try {
-        const response = await fetch(`/api/basic/${ticker}/`);
+        const response = await marketFetch(`/api/basic/${ticker}/`);
+        if (response.status === 429) return;
         const data = await response.json();
         if (!cancelled) {
           setPrice(data['Current Price']);

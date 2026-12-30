@@ -13,6 +13,13 @@ node tests/performance/run.mjs steps    # 10, 25, 50, 100, 200 users, 60 s each
 docker compose -f tests/performance/docker-compose.yml down -v
 ```
 
+The local performance backend defaults to `ENABLE_API_THROTTLING=false` and
+`MARKET_CACHE_SECONDS=0` so repeated forecasts exercise the model. To test limits,
+set `ENABLE_API_THROTTLING=true` when starting Compose. Guests share the load
+generator's IP and 429 responses count as errors. Use a shared Redis cache for
+consistent limits across multiple workers. JMeter keeps rotating refresh cookies
+per thread. Use a dedicated test database, separate from Playwright.
+
 Other profiles: `soak` (25 users, 30 min) and `sarima` (on-demand SARIMA only).
 Options: `--users 10,20`, `--duration 120`, `--ramp 15`, `--url`, `--setup`, `--accounts`, `--password`.
 
