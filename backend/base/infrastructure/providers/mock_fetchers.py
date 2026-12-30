@@ -160,6 +160,7 @@ class MockStockDataFetcher(StockDataFetcher):
         return {
             "Ticker": ticker,
             "Current Price": price,
+            "Volume": 25_000_000,
             "SMA_50": price * 0.98,
             "SMA_200": price * 0.95,
             "RSI": 55.0,
