@@ -1,5 +1,5 @@
 """
-Tests for the paths that create transactions: the POST endpoint and the demo seed.
+Tests for transaction listing, creation and the demo seed.
 """
 
 from datetime import date, timedelta
@@ -15,6 +15,32 @@ from rest_framework.test import APITestCase
 
 from base.models import Asset
 from portfolio.models import Transactions, UserAsset
+
+
+class TransactionPaginationTests(APITestCase):
+    def test_pages_only_include_the_current_users_transactions_in_stable_order(self):
+        user = User.objects.create_user(username="alice")
+        other = User.objects.create_user(username="bob")
+        asset = Asset.objects.create(symbol="ABC", name="ABC")
+        for owner, day, reference in [
+            (user, 2, "first"),
+            (user, 2, "second"),
+            (user, 1, "older"),
+            (other, 3, "private"),
+        ]:
+            Transactions.objects.create(
+                owner=owner, product=asset, date=date(2026, 1, day), external_id=reference
+            )
+
+        url = reverse("transactions")
+        self.assertEqual(self.client.get(url).status_code, 401)
+        self.client.force_authenticate(user)
+        page = self.client.get(url, {"page_size": 2}).data
+        self.assertEqual(page["count"], 3)
+        self.assertEqual([row["external_id"] for row in page["results"]], ["second", "first"])
+        last = self.client.get(page["next"]).data
+        self.assertEqual([row["external_id"] for row in last["results"]], ["older"])
+        self.assertIsNone(last["next"])
 
 
 class CreateTransactionViewTests(APITestCase):

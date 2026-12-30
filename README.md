@@ -134,6 +134,16 @@ Query Django directly on port 8000 from inside the backend container. Caddy keep
 - `/health/` checks that Django responds. Swarm uses this for liveness so a database or Redis outage alone does not trigger a restart.
 - `/health/ready/` runs `SELECT 1` and pings Redis when configured as the API cache. Compose uses this for readiness, including the performance stack. A failed dependency returns HTTP 503 with details logged on the backend.
 
+## List pagination
+
+`GET /api/assets/` and `GET /api/portfolio/transactions/` return an object with
+`count`, `next`, `previous` and `results`. Links are relative to the API origin or null at the boundaries.
+Use `?page=2&page_size=20` to request
+a page. Pages start at 1 and default to 50 records, with a maximum of 100.
+The count covers all matching records visible to the caller. Assets are sorted by
+symbol then ID. Transactions are sorted by descending date then descending ID.
+POST responses and the search endpoint retain their original formats.
+
 ## API access and sessions
 
 Market data and forecasts are public. Portfolio data requires authentication. The API limits guests by IP (60 requests/minute) and members by account (300/minute). Additional limits in `backend/base/throttling.py` apply per operation across all symbols. Forecasts allow 5/15 requests per minute and on-demand SARIMA fits allow 1/3 for guests/members respectively. HTTP 429 includes `Retry-After` in seconds. These application limits are approximate under concurrency.

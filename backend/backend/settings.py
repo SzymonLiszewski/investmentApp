@@ -75,6 +75,7 @@ SIMPLE_JWT = {
 }
 
 REST_FRAMEWORK = {
+    "DEFAULT_PAGINATION_CLASS": "base.pagination.StandardResultsPagination",
     "NUM_PROXIES": int(os.getenv("API_NUM_PROXIES", "0")),
     "DEFAULT_THROTTLE_CLASSES": ("base.throttling.GlobalLimit", "base.throttling.RouteLimit"),
     "DEFAULT_AUTHENTICATION_CLASSES": (

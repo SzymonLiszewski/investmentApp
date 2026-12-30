@@ -66,7 +66,12 @@ export async function createAccounts(origin, count, password) {
     }
     const token = expectOk(login, `Logging in as ${username}`).json().access;
     const path = '/api/portfolio/transactions/';
-    const existing = expectOk(await call('GET', path, { token }), `Reading ${username}`).json().length;
+    const { count: existing } = expectOk(
+      await call('GET', path, { token }), `Reading ${username}`
+    ).json();
+    if (!Number.isSafeInteger(existing) || existing < 0) {
+      throw new Error(`Invalid transaction count for ${username}`);
+    }
     for (const transaction of TRANSACTIONS.slice(existing)) {
       expectOk(
         await call('POST', path, { token, body: { ...transaction, name: transaction.symbol } }),
