@@ -2,6 +2,7 @@
 Asset calculators for computing portfolio values and metrics.
 """
 
+import logging
 from abc import ABC, abstractmethod
 from datetime import date, datetime
 from decimal import Decimal
@@ -16,6 +17,8 @@ from base.selectors.economic_data import (
 )
 
 from .currency_converter import CurrencyConverter
+
+logger = logging.getLogger(__name__)
 
 
 def _anniversary(start: date, years: int) -> date:
@@ -112,9 +115,11 @@ class StockCalculator(AssetCalculator):
 
             return total_value
 
-        except Exception as e:
-            # Log error in production
-            print(f"Error calculating stock value: {str(e)}")
+        except Exception:
+            logger.exception(
+                "Error calculating stock value (symbol=%r)",
+                asset_data.get("symbol") if isinstance(asset_data, dict) else None,
+            )
             return None
 
     def get_asset_type(self) -> str:
@@ -189,8 +194,11 @@ class CryptoCalculator(AssetCalculator):
 
             return total_value
 
-        except Exception as e:
-            print(f"Error calculating crypto value: {str(e)}")
+        except Exception:
+            logger.exception(
+                "Error calculating crypto value (symbol=%r)",
+                asset_data.get("symbol") if isinstance(asset_data, dict) else None,
+            )
             return None
 
     def get_asset_type(self) -> str:
@@ -316,8 +324,11 @@ class BondCalculator(AssetCalculator):
 
             return None
 
-        except Exception as e:
-            print(f"Error calculating interest rate: {str(e)}")
+        except Exception:
+            logger.exception(
+                "Error calculating interest rate (interest_rate_type=%r)",
+                asset_data.get("interest_rate_type") if isinstance(asset_data, dict) else None,
+            )
             return None
 
     def _get_value_annual_capitalization(
@@ -444,8 +455,11 @@ class BondCalculator(AssetCalculator):
                 total_face_value, purchase_date, today, days_since_purchase, asset_data
             )
 
-        except Exception as e:
-            print(f"Error calculating bond value: {str(e)}")
+        except Exception:
+            logger.exception(
+                "Error calculating bond value (bond_type=%r)",
+                asset_data.get("bond_type") if isinstance(asset_data, dict) else None,
+            )
             return None
 
     def calculate_yield_to_maturity(
@@ -506,8 +520,11 @@ class BondCalculator(AssetCalculator):
 
             return ytm
 
-        except Exception as e:
-            print(f"Error calculating YTM: {str(e)}")
+        except Exception:
+            logger.exception(
+                "Error calculating YTM (bond_type=%r)",
+                asset_data.get("bond_type") if isinstance(asset_data, dict) else None,
+            )
             return None
 
     def get_asset_type(self) -> str:

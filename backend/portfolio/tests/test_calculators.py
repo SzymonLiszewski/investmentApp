@@ -359,3 +359,43 @@ class LeapDayBondTests(SimpleTestCase):
     def test_anniversary_returns_to_29_february_in_a_leap_year(self):
         # An anniversary left on the 28th would add one more day of interest here
         self.assertAlmostEqual(self.value_on(date(2028, 2, 29)), Decimal("1215.51"), places=2)
+
+
+class CalculatorLoggingTests(SimpleTestCase):
+    def test_failures_log_traceback_and_instrument_context_and_return_none(self):
+        bond = BondCalculator()
+        cases = [
+            (
+                StockCalculator(Mock()).get_current_value,
+                {"symbol": "AAPL", "quantity": "bad"},
+                "AAPL",
+            ),
+            (
+                CryptoCalculator(Mock()).get_current_value,
+                {"symbol": "BTC", "quantity": "bad"},
+                "BTC",
+            ),
+            (
+                bond.get_current_interest_rate,
+                {"interest_rate_type": "fixed", "interest_rate": "bad"},
+                "fixed",
+            ),
+            (
+                bond.get_current_value,
+                {"bond_type": "EDO", "quantity": 1, "maturity_date": "bad", "face_value": "bad"},
+                "EDO",
+            ),
+            (
+                lambda data: bond.calculate_yield_to_maturity(data, Decimal(100)),
+                {"bond_type": "TOS", "maturity_date": "bad"},
+                "TOS",
+            ),
+        ]
+        for calculate, data, context in cases:
+            with (
+                self.subTest(context=context),
+                self.assertLogs("portfolio.services.calculators", "ERROR") as logs,
+            ):
+                self.assertIsNone(calculate(data))
+            self.assertIn(context, logs.records[0].getMessage())
+            self.assertIsNotNone(logs.records[0].exc_info)
