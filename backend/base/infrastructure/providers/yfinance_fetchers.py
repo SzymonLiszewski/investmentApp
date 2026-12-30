@@ -248,6 +248,7 @@ class YfinanceStockDataFetcher(StockDataFetcher):
         return {
             "Ticker": ticker,
             "Current Price": data["Close"].iloc[-1],
+            "Volume": data["Volume"].iloc[-1],
             "SMA_50": data["SMA_50"].iloc[-1],
             "SMA_200": data["SMA_200"].iloc[-1],
             "RSI": data["RSI"].iloc[-1],

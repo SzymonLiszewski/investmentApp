@@ -20,6 +20,7 @@ function StatLabel({ children, tip }) {
 }
 
 function TechnicalAnalysis({ ticker }) {
+    const [volume, setVolume] = useState(null);
     const [rsi, setRsi] = useState(0);
     const [sma50, setSma50] = useState(0);
     const [sma200, setSma200] = useState(0);
@@ -32,6 +33,7 @@ function TechnicalAnalysis({ ticker }) {
             const response = await marketFetch(`/api/technical/${ticker}/`);
             if (response.status === 429) return;
             const data = await response.json();
+            setVolume(data['Volume']);
             setSma50(data['SMA_50']);
             setSma200(data['SMA_200']);
             setRsi(data['RSI']);
@@ -49,7 +51,7 @@ function TechnicalAnalysis({ ticker }) {
                     <StatLabel tip="The total number of shares traded during a given period. High volume often indicates strong investor interest and can confirm the strength of a price move, while low volume might suggest a lack of conviction or weak price movements.">
                         Volume
                     </StatLabel>
-                    <div className="indicator-value">{formatNumberWithSuffix(sma200)}</div>
+                    <div className="indicator-value">{volume == null ? 'N/A' : formatNumberWithSuffix(volume)}</div>
                 </div>
                 <div className="indicator-card">
                     <StatLabel tip="Upper Band: Represents a level of high volatility. When the price approaches or exceeds this band, it may indicate an overbought condition. Lower Band: Represents a level of low volatility. When the price approaches or drops below this band, it may suggest an oversold condition.">
