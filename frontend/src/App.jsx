@@ -1,14 +1,10 @@
-// src/HomePage.jsx
 import React, { Fragment } from 'react';
 import './App.css';
 import NavBar from './components/navbar';
-import {Route, Routes} from 'react-router-dom';
-import Analysis from './pages/Analysis';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import HomePage from './pages/HomePage';
 import NewsPage from './pages/NewsPage';
-import FundamentalAnalysis from './components/FundamentalAnalysis';
-import Analysis2 from './pages/Analysis2';
-import ForecastView from './components/ForecastView';
+import StockAnalysisPage from './pages/StockAnalysisPage';
 import EventsCalendar from './components/EventsCalendar';
 import Portfolio from './pages/Portfolio';
 import ImportTransactionsPage from './pages/ImportTransactionsPage';
@@ -19,6 +15,12 @@ import { AuthProvider } from './AuthContext';
 import ConnectedAccounts from './components/portfolio/ConnectAccounts';
 import AboutPage from './pages/AboutPage';
 
+function LegacyAnalysisRedirect() {
+    const { pathname, search, hash } = useLocation();
+    const target = pathname.replace(/^\/analysis2\//i, '/analysis/');
+    return <Navigate replace to={{ pathname: target, search, hash }} />;
+}
+
 const App = () => {
     return (
         <Fragment>
@@ -28,8 +30,9 @@ const App = () => {
                     <Routes>
                         <Route path='/' element={<HomePage/>}/>
                         <Route path='/news/:ticker' element={<NewsPage/>}/>
-                        <Route path='/analysis' element={<Analysis/>}/>
-                        <Route path='/analysis2/:ticker/*' element={<Analysis2/>}/>
+                        <Route path='/analysis' element={<Navigate replace to="/analysis/AAPL/" />}/>
+                        <Route path='/analysis/:ticker/*' element={<StockAnalysisPage/>}/>
+                        <Route path='/analysis2/:ticker/*' element={<LegacyAnalysisRedirect/>}/>
                         <Route path='/calendar' element={<EventsCalendar/>}/>
                         <Route path='/portfolio' element={<Portfolio/>}/>
                         <Route path='/portfolio/import-transactions' element={<ImportTransactionsPage/>}/>

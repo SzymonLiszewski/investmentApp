@@ -219,7 +219,7 @@ It also makes the backend easier to test and extend.
 | **`main.jsx`**, **`App.jsx`** | Entry point and root: router setup, `AuthProvider`, layout. |
 | **`AuthContext.jsx`** | Auth state and token handling (login, logout, refresh). |
 | **`api/`** | API client (HTTP, base URL, auth headers). |
-| **`pages/`** | Route-level screens: `HomePage`, `Portfolio`, `Analysis`, `Analysis2`, `NewsPage`, `LoginPage`, `RegisterPage`, `AboutPage`, etc. |
+| **`pages/`** | Route-level screens: `HomePage`, `Portfolio`, `StockAnalysisPage`, `NewsPage`, `LoginPage`, `RegisterPage`, `AboutPage`, etc. |
 | **`components/`** | Reusable UI: `navbar`, `portfolio/` (positions, allocation, add stocks, connect accounts), `login/` (forms), `sentiment/` (news), charts, `styles/` (CSS). |
 | **`assets/`** | Static assets (images, etc.). |
 

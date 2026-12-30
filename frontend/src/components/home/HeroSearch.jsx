@@ -16,7 +16,7 @@ const HeroSearch = ({
   variant = 'hero',
   placeholder = 'Search stocks and ETFs — e.g. AAPL, Tesla…',
   inputRef,
-  basePath = '/analysis2',
+  basePath = '/analysis',
   label = 'Search stocks and ETFs',
   onSelect,
 }) => {

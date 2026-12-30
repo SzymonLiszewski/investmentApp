@@ -1,6 +1,6 @@
 import { marketFetch } from '../api/client';
 /* eslint-disable react/prop-types */
-import "../components/styles/Analysis2.css"
+import "../components/styles/StockAnalysisPage.css"
 import FundamentalAnalysis from "../components/FundamentalAnalysis"
 import AnalysisNavigation from "../components/AnalysisNavigation"
 import TechnicalAnalysis from "../components/TechnicalAnalysis";
@@ -13,7 +13,7 @@ import { stockLogo } from "../utils/stockLogo";
 const isNumeric = (value) =>
     value !== null && value !== 'N/A' && !isNaN(Number(value));
 
-function Analysis2() {
+function StockAnalysisPage() {
     const { ticker } = useParams();
 
     const [companyName, setCompanyName] = useState('');
@@ -78,4 +78,4 @@ function Analysis2() {
     )
 }
 
-export default Analysis2
+export default StockAnalysisPage

@@ -23,7 +23,7 @@ export class ForecastPage {
 
   /** Opens the analysis page and returns the initial forecast response. */
   async goto(ticker: string): Promise<Response> {
-    return this.waitingForForecast(() => this.page.goto(`/analysis2/${ticker}/`));
+    return this.waitingForForecast(() => this.page.goto(`/analysis/${ticker}/`));
   }
 
   async selectModel(model: ForecastModel): Promise<Response> {
