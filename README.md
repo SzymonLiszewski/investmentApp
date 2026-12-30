@@ -127,19 +127,6 @@ The same stack includes **Prometheus** + **Grafana** for basic metrics:
 
 ---
 
-## API access and sessions
-
-Market data and forecasts are public. Portfolio data requires authentication. The API limits guests by IP (60 requests/minute) and members by account (300/minute). Additional limits in `backend/base/throttling.py` apply per operation across all symbols. Forecasts allow 5/15 requests per minute and on-demand SARIMA fits allow 1/3 for guests/members respectively. HTTP 429 includes `Retry-After` in seconds. These application limits are approximate under concurrency.
-
-- Set `API_CACHE_URL` to a shared Redis database for multiple processes. Compose uses DB 1 and reserves DB 0 for Celery. Without a URL, Django uses process-local memory. Successful public market responses are cached for 300 seconds. Set `MARKET_CACHE_SECONDS=0` to bypass that cache.
-- Keep `API_NUM_PROXIES=0` when Django is directly reachable. The Caddy stacks use 1 with a private backend. Only trust forwarded addresses from controlled proxies.
-- Leave `CORS_ALLOWED_ORIGINS` empty for same-origin hosting. For separate development ports, list exact trusted origins separated by commas. Keep the frontend and API on the same site, including the same hostname for local development.
-- In development, set `ENABLE_API_THROTTLING=false` and recreate the backend container to disable all limits. The performance stack defaults to disabled. Production stacks use the enabled default.
-
-Deploy the frontend and backend together. Run `python manage.py migrate` before serving traffic (already in Compose startup). Existing localStorage sessions require a new login. Clients POST to `/api/token/` with username and password, then POST an empty JSON object to `/api/token/refresh/` or `/api/token/logout/`. All three require `X-Requested-With: XMLHttpRequest` so cross-origin browsers must pass a CORS preflight. Use credentials and retain the cookie across requests.
-
-The SPA keeps the five-minute access token in memory and sends it as a Bearer token. The rotating seven-day refresh cookie is HttpOnly, SameSite=Lax, scoped to `/api/token/` and Secure in production. Logout revokes refresh immediately. Issued access tokens expire within five minutes. Celery Beat clears expired tokens daily. Deployments without Beat should schedule `python manage.py flushexpiredtokens` daily.
-
 ## Application architecture
 
 ### Overview

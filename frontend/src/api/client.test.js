@@ -1,65 +1,65 @@
-import axios from 'axios';
-import { afterEach, expect, it, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
-  clearTokens, getAccessToken, loginSession, logoutSession, marketFetch,
-  refreshSession, restoreSession,
+  clearTokens,
+  getAccessToken,
+  getRefreshToken,
+  dispatchLogout,
 } from './client';
 
-afterEach(() => {
-  clearTokens();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
+describe('api client', () => {
+  const storage = {};
 
-it('keeps JWTs out of localStorage and requests cookie revocation', async () => {
-  const post = vi.spyOn(axios, 'post').mockResolvedValue({ data: { access: 'jwt' } });
-  await loginSession('alice', 'password');
-  expect(getAccessToken()).toBe('jwt');
-  expect(localStorage.getItem('access')).toBeNull();
-  expect(localStorage.getItem('refresh')).toBeNull();
-  await logoutSession();
-  expect(post).toHaveBeenLastCalledWith(expect.stringContaining('/token/logout/'), {},
-    expect.objectContaining({ withCredentials: true }));
-  expect(getAccessToken()).toBeNull();
-  expect(localStorage.getItem('hasSession')).toBeNull();
-});
-
-it('restores a session with a single cookie refresh for concurrent requests', async () => {
-  localStorage.setItem('hasSession', 'yes');
-  const post = vi.spyOn(axios, 'post').mockResolvedValue({ data: { access: 'new' } });
-  await Promise.all([restoreSession(), refreshSession()]);
-  expect(post).toHaveBeenCalledTimes(1);
-  expect(post).toHaveBeenCalledWith(expect.stringContaining('/token/refresh/'), {}, {
-    withCredentials: true, headers: { 'X-Requested-With': 'XMLHttpRequest' },
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', {
+      getItem: (key) => storage[key] ?? null,
+      setItem: (key, value) => {
+        storage[key] = value;
+      },
+      removeItem: (key) => {
+        delete storage[key];
+      },
+    });
+    storage.access = 'access-token';
+    storage.refresh = 'refresh-token';
   });
-  expect(getAccessToken()).toBe('new');
-});
 
-it('removes legacy tokens and skips refresh for guests', async () => {
-  localStorage.setItem('refresh', 'old');
-  const post = vi.spyOn(axios, 'post');
-  await restoreSession();
-  expect(post).not.toHaveBeenCalled();
-  expect(localStorage.getItem('refresh')).toBeNull();
-});
+  describe('getAccessToken', () => {
+    it('returns access token from localStorage', () => {
+      expect(getAccessToken()).toBe('access-token');
+    });
+    it('returns null when no access token', () => {
+      delete storage.access;
+      expect(getAccessToken()).toBeNull();
+    });
+  });
 
-it('retains the session on 429 and forgets a revoked refresh on 401', async () => {
-  localStorage.setItem('hasSession', 'yes');
-  vi.spyOn(axios, 'post').mockRejectedValueOnce({ response: { status: 429 } })
-    .mockRejectedValueOnce({ response: { status: 401 } });
-  await expect(refreshSession()).rejects.toBeDefined();
-  expect(localStorage.getItem('hasSession')).toBe('yes');
-  await expect(refreshSession()).rejects.toBeDefined();
-  expect(localStorage.getItem('hasSession')).toBeNull();
-});
+  describe('getRefreshToken', () => {
+    it('returns refresh token from localStorage', () => {
+      expect(getRefreshToken()).toBe('refresh-token');
+    });
+    it('returns null when no refresh token', () => {
+      delete storage.refresh;
+      expect(getRefreshToken()).toBeNull();
+    });
+  });
 
-it('retries public data anonymously after session expiry', async () => {
-  vi.spyOn(axios, 'post').mockResolvedValueOnce({ data: { access: 'jwt' } })
-    .mockRejectedValueOnce({ response: { status: 401 } });
-  await loginSession('alice', 'password');
-  const request = vi.fn().mockResolvedValueOnce({ status: 401 }).mockResolvedValueOnce({ status: 200 });
-  vi.stubGlobal('fetch', request);
-  expect((await marketFetch('/api/basic/AAPL/')).status).toBe(200);
-  expect(request.mock.calls[0][1].headers.Authorization).toBe('Bearer jwt');
-  expect(request.mock.calls[1][1]).toEqual({});
+  describe('clearTokens', () => {
+    it('removes access and refresh from localStorage', () => {
+      clearTokens();
+      expect(getAccessToken()).toBeNull();
+      expect(getRefreshToken()).toBeNull();
+    });
+  });
+
+  describe('dispatchLogout', () => {
+    it('clears tokens and dispatches auth:logout event', () => {
+      const listener = vi.fn();
+      window.addEventListener('auth:logout', listener);
+      dispatchLogout();
+      expect(getAccessToken()).toBeNull();
+      expect(getRefreshToken()).toBeNull();
+      expect(listener).toHaveBeenCalledTimes(1);
+      window.removeEventListener('auth:logout', listener);
+    });
+  });
 });

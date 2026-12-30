@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../AuthContext';
+import { apiUrl } from '../../config/api';
 import './AuthForm.css';
 
 const LoginForm = () => {
@@ -11,15 +12,39 @@ const LoginForm = () => {
   const navigate = useNavigate();
   const { login } = useAuth();
 
+  const loginUser = async (username, password) => {
+    setError('');
+    setSuccess('');
+    try {
+      const response = await fetch(apiUrl('/api/token/'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          username,
+          password,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.username || data.detail || 'Invalid username or password');
+      }
+      setSuccess('Login successful');
+      login();
+      navigate('/');
+      return data;
+    } catch (err) {
+      setError(err.message || 'Login failed');
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
-    try {
-      await login(username, password);
-      setSuccess('Login successful');
-      navigate('/');
-    } catch (err) {
-      setError(err.response?.data?.detail || 'Login failed');
+    const result = await loginUser(username, password);
+    if (result) {
+      localStorage.setItem('access', result.access);
+      localStorage.setItem('refresh', result.refresh);
     }
   };
 

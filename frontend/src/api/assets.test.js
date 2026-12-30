@@ -19,7 +19,6 @@ describe('searchAssets', () => {
     expect(url.pathname).toBe('/api/assets/search/');
     expect(Object.fromEntries(url.searchParams)).toEqual({
       q: 'apple',
-      catalog: '1',
       asset_type: 'stocks',
       limit: '8',
     });

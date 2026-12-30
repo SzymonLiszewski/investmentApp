@@ -1,4 +1,3 @@
-import { marketFetch } from '../api/client';
 import React, { useEffect, useState } from 'react';
 import { Calendar, momentLocalizer } from 'react-big-calendar';
 import moment from 'moment';
@@ -22,7 +21,7 @@ const addHours = (date, hours) => {
 // empty/erroring feed doesn't blank out the whole calendar.
 const fetchRows = async (url) => {
   try {
-    const response = await marketFetch(url);
+    const response = await fetch(url);
     if (!response.ok) return [];
     const data = await response.json();
     return Array.isArray(data) ? data : [];

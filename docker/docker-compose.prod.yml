@@ -3,9 +3,6 @@
 # Set POSTGRES_PASSWORD and SECRET_KEY in .env. For HTTPS, set DOMAIN (e.g. app.example.com) and add it to ALLOWED_HOSTS.
 # For prices, news and economic calendar, set ALPHAVANTAGE_API_KEY and NEWSDATA_API_KEY (see .env.example).
 services:
-  redis:
-    image: redis:7-alpine
-
   db:
     image: postgres:16-alpine
     environment:
@@ -24,9 +21,6 @@ services:
   backend:
     image: ghcr.io/szymonliszewski/investmentapp-backend:latest
     environment:
-      API_CACHE_URL: redis://redis:6379/1
-      API_NUM_PROXIES: "1"
-      CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-}"
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
       POSTGRES_DB: ${POSTGRES_DB:-stocksense}

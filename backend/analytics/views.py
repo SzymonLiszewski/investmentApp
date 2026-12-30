@@ -1,11 +1,11 @@
+from datetime import date, datetime, timedelta
+
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from base.infrastructure.db import PriceRepository
-from base.market import public_market_data
 from base.services import get_default_news_fetchers, get_default_stock_fetcher
-from base.throttling import check_sarima_limit
 
 from .selectors.forecasts import get_stored_sarima_forecast
 from .services.predictions import model_start_date, sarima_forecast
@@ -15,16 +15,24 @@ from .services.sentiment import analyze_sentiment
 
 @api_view(["GET"])
 @permission_classes([AllowAny])
-@public_market_data("model", chart=True)
-def predictView(request, ticker, start_date, end_date):
+def predictView(request, ticker):
+    end_date_str = request.GET.get("end")
+    start_date_str = request.GET.get("start")
+    end_date = date.today()
+    if end_date_str:
+        try:
+            end_date = datetime.strptime(end_date_str, "%Y-%m-%d").date()
+        except ValueError:
+            return Response({"error": "Invalid end date. Use YYYY-MM-DD"}, status=400)
+    start_date = end_date - timedelta(days=365)
+    if start_date_str:
+        try:
+            start_date = datetime.strptime(start_date_str, "%Y-%m-%d").date()
+        except ValueError:
+            return Response({"error": "Invalid start date. Use YYYY-MM-DD"}, status=400)
     model = request.GET.get("model", "regression")
     if model not in ("regression", "sarima"):
         return Response({"error": "Invalid model. Use 'regression' or 'sarima'"}, status=400)
-
-    if model == "sarima":
-        forecast = get_stored_sarima_forecast(ticker)
-        if forecast is None:
-            check_sarima_limit(request)
 
     repo = PriceRepository()
     fetcher = get_default_stock_fetcher()
@@ -33,6 +41,7 @@ def predictView(request, ticker, start_date, end_date):
     model_start = model_start_date(start_date, end_date).isoformat()
 
     if model == "sarima":
+        forecast = get_stored_sarima_forecast(ticker)
         source = "precomputed"
         if forecast is None:
             try:
@@ -51,7 +60,6 @@ def predictView(request, ticker, start_date, end_date):
 
 @api_view(["GET"])
 @permission_classes([AllowAny])
-@public_market_data("ticker")
 def newsWithSentimentView(request):
     """Return news articles with sentiment analysis score."""
     ticker = request.GET.get("ticker")

@@ -3,7 +3,6 @@ from decimal import Decimal
 from unittest.mock import patch
 
 import pandas as pd
-from django.core.cache import cache
 from django.test import TestCase, override_settings
 
 from analytics.models import SarimaForecast
@@ -13,9 +12,6 @@ from base.models import PriceHistory
 @override_settings(USE_MOCK_DATA_FETCHER=True)
 class PredictViewTests(TestCase):
     url = "/api/analytics/predict/AAPL/"
-
-    def setUp(self):
-        cache.clear()
 
     def _seed_stored_forecast(self, symbol="AAPL", days=30):
         start = date.today() + timedelta(days=1)
