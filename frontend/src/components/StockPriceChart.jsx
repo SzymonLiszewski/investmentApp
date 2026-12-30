@@ -1,3 +1,4 @@
+import { marketFetch } from '../api/client';
 /* eslint-disable react/prop-types */
 import {
   ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -105,7 +106,7 @@ const StockChart = ({startDate, endDate, ticker, model = 'regression'}) => {
       setLoading(true);
       setError(null);
       try {
-        const response = await fetch(
+        const response = await marketFetch(
           `/api/analytics/predict/${ticker}/?start=${startDate}&end=${endDate}&model=${model}`
         );
         const data = await response.json();

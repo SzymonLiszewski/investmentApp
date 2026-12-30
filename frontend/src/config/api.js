@@ -11,6 +11,8 @@ export function getApiRoot() {
     return String(raw).replace(/\/$/, '');
   }
   if (import.meta.env.DEV) {
+    // Use the Vite proxy on localhost to keep the HttpOnly cookie same-site.
+    if (window.location.hostname === 'localhost') return '';
     return 'http://127.0.0.1:8000';
   }
   return '';

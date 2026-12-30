@@ -15,6 +15,11 @@ test.describe('Login', () => {
 
     await expect(page).toHaveURL('/');
     await navBar.expectLoggedIn();
+    const cookies = await page.context().cookies();
+    expect(cookies.find(c => c.name === 'refresh')?.httpOnly).toBe(true);
+    expect(await page.evaluate(() => [localStorage.access, localStorage.refresh])).toEqual([undefined, undefined]);
+    await page.reload();
+    await navBar.expectLoggedIn();
   });
 
   test('shows an error for an unknown username', async ({ page }) => {
@@ -52,5 +57,6 @@ test.describe('Login', () => {
     await navBar.logOut();
 
     await navBar.expectLoggedOut();
+    expect((await page.context().cookies()).some(c => c.name === 'refresh')).toBe(false);
   });
 });
