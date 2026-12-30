@@ -127,6 +127,13 @@ The same stack includes **Prometheus** + **Grafana** for basic metrics:
 
 ---
 
+## Backend health checks
+
+Query Django directly on port 8000 from inside the backend container. Caddy keeps these probes internal. Both endpoints accept GET and HEAD without authentication or API throttling.
+
+- `/health/` checks that Django responds. Swarm uses this for liveness so a database or Redis outage alone does not trigger a restart.
+- `/health/ready/` runs `SELECT 1` and pings Redis when configured as the API cache. Compose uses this for readiness, including the performance stack. A failed dependency returns HTTP 503 with details logged on the backend.
+
 ## API access and sessions
 
 Market data and forecasts are public. Portfolio data requires authentication. The API limits guests by IP (60 requests/minute) and members by account (300/minute). Additional limits in `backend/base/throttling.py` apply per operation across all symbols. Forecasts allow 5/15 requests per minute and on-demand SARIMA fits allow 1/3 for guests/members respectively. HTTP 429 includes `Retry-After` in seconds. These application limits are approximate under concurrency.

@@ -5,7 +5,11 @@ URL configuration for backend project.
 from django.contrib import admin
 from django.urls import include, path
 
+from . import health
+
 urlpatterns = [
+    path("health/", health.live, name="health"),
+    path("health/ready/", health.ready, name="health_ready"),
     path(
         "", include("django_prometheus.urls")
     ),  # exposes /metrics for internal Prometheus scraping

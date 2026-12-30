@@ -24,6 +24,12 @@ services:
 
   backend:
     image: ghcr.io/szymonliszewski/investmentapp-backend:latest
+    healthcheck:
+      test: ["CMD", "python", "-c", "from http.client import HTTPConnection; c = HTTPConnection('localhost', 8000, timeout=6); c.request('GET', '/health/ready/'); exit(c.getresponse().status != 200)"]
+      interval: 15s
+      timeout: 8s
+      retries: 3
+      start_period: 120s
     environment:
       API_CACHE_URL: redis://redis:6379/1
       API_NUM_PROXIES: "1"

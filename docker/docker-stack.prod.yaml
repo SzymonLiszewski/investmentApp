@@ -56,6 +56,12 @@ services:
 
   backend:
     image: ghcr.io/szymonliszewski/investmentapp-backend:latest
+    healthcheck:
+      test: ["CMD", "python", "-c", "from http.client import HTTPConnection; c = HTTPConnection('localhost', 8000, timeout=6); c.request('GET', '/health/'); exit(c.getresponse().status != 200)"]
+      interval: 15s
+      timeout: 8s
+      retries: 3
+      start_period: 120s
     environment:
       API_CACHE_URL: redis://redis:6379/1
       API_NUM_PROXIES: "1"
@@ -68,7 +74,7 @@ services:
       SECRET_KEY_FILE: /run/secrets/django_secret_key
       ALPHAVANTAGE_API_KEY_FILE: /run/secrets/alphavantage_api_key
       NEWSDATA_API_KEY_FILE: /run/secrets/newsdata_api_key
-      ALLOWED_HOSTS: ${ALLOWED_HOSTS:?Set ALLOWED_HOSTS}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:?Set ALLOWED_HOSTS},localhost
       ENABLE_ML_FUNCTIONS: ${ENABLE_ML_FUNCTIONS:-false}
       USE_MOCK_DATA_FETCHER: "true"
       DEBUG: "false"
