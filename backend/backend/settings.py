@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.0/ref/settings/
 """
 
 import os
+from datetime import timedelta
 from pathlib import Path
 
 from celery.schedules import crontab
@@ -55,7 +56,27 @@ ECONOMIC_CALENDAR_API_ENABLED = bool(ALPHAVANTAGE_API_KEY) and USE_ECONOMIC_CALE
 YAHOO_NEWS_API_ENABLED = USE_YAHOO_NEWS_API
 NEWSDATA_NEWS_API_ENABLED = bool(NEWSDATA_API_KEY) and USE_NEWSDATA_NEWS_API
 
+ENABLE_API_THROTTLING = os.getenv("ENABLE_API_THROTTLING", "true").lower() != "false"
+if redis_url := os.getenv("API_CACHE_URL"):
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": redis_url,
+            "KEY_PREFIX": "captrivio",
+        }
+    }
+
+REFRESH_COOKIE_SECURE = os.getenv("REFRESH_COOKIE_SECURE", str(not DEBUG)).lower() != "false"
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=5),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+}
+
 REST_FRAMEWORK = {
+    "NUM_PROXIES": int(os.getenv("API_NUM_PROXIES", "0")),
+    "DEFAULT_THROTTLE_CLASSES": ("base.throttling.GlobalLimit", "base.throttling.RouteLimit"),
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ),
@@ -77,6 +98,7 @@ INSTALLED_APPS = [
     "portfolio.apps.PortfolioConfig",
     "analytics.apps.AnalyticsConfig",
     "rest_framework",
+    "rest_framework_simplejwt.token_blacklist",
     "corsheaders",
 ]
 
@@ -170,7 +192,13 @@ STATIC_ROOT = os.path.join(BASE_DIR, "static")
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 
-CORS_ALLOW_ALL_ORIGINS = True
+CORS_ALLOWED_ORIGINS = [
+    origin.strip() for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if origin.strip()
+]
+CORS_ALLOW_CREDENTIALS = True
+CORS_EXPOSE_HEADERS = ["Retry-After"]
+MARKET_CACHE_SECONDS = int(os.getenv("MARKET_CACHE_SECONDS", "300"))
+CORS_URLS_REGEX = r"^/api/.*$"
 
 
 # --- Celery (background tasks: nightly model training, daily portfolio snapshots) ---
@@ -180,6 +208,10 @@ CELERY_TIMEZONE = TIME_ZONE
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 
 CELERY_BEAT_SCHEDULE = {
+    "purge-expired-tokens": {
+        "task": "base.tasks.purge_expired_tokens",
+        "schedule": crontab(hour=1, minute=30),
+    },
     # After the US markets close
     "daily-portfolio-snapshots": {
         "task": "portfolio.tasks.fill_portfolio_snapshots",
