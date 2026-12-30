@@ -1,3 +1,4 @@
+import { marketFetch } from '../api/client';
 /* eslint-disable react/prop-types */
 import "./styles/TechnicalAnalysis.css"
 import { useState, useEffect } from "react";
@@ -28,7 +29,8 @@ function TechnicalAnalysis({ ticker }) {
 
     useEffect(() => {
         const getData = async () => {
-            const response = await fetch(`/api/technical/${ticker}/`);
+            const response = await marketFetch(`/api/technical/${ticker}/`);
+            if (response.status === 429) return;
             const data = await response.json();
             setSma50(data['SMA_50']);
             setSma200(data['SMA_200']);

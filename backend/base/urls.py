@@ -1,14 +1,15 @@
 from django.urls import include, path
-from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from . import views
+from .views.tokens import LoginView, LogoutView, RefreshView
 
 urlpatterns = [
     path("", views.getRoutes, name="routes"),
     # Auth
     path("user/register/", views.CreateUserView.as_view(), name="register"),
-    path("token/", TokenObtainPairView.as_view(), name="get_token"),
-    path("token/refresh/", TokenRefreshView.as_view(), name="refresh"),
+    path("token/", LoginView.as_view(), name="get_token"),
+    path("token/refresh/", RefreshView.as_view(), name="refresh"),
+    path("token/logout/", LogoutView.as_view(), name="logout"),
     path("auth/", include("rest_framework.urls")),
     # Assets
     path("assets/", views.AssetCreate.as_view(), name="assets"),

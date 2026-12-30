@@ -34,3 +34,8 @@ CELERY_TASK_EAGER_PROPAGATES = True
 CELERY_BROKER_URL = "memory://"
 
 ML_MODELS_DIR = tempfile.mkdtemp(prefix="e2e_ml_models_")
+
+ENABLE_API_THROTTLING = False
+REFRESH_COOKIE_SECURE = False
+CORS_ALLOWED_ORIGINS = ["http://127.0.0.1:5173", "http://localhost:5173"]
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
