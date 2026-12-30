@@ -37,12 +37,8 @@ def searchAssets(request):
     """Search for assets by symbol or name (partial match, case-insensitive)."""
     query = request.query_params.get("q", "").strip()
     asset_type = request.query_params.get("asset_type", None)
-    try:
-        limit = max(1, min(int(request.query_params.get("limit", 20)), 50))
-    except ValueError:
-        return Response({"error": "Invalid limit"}, status=400)
+    limit = min(int(request.query_params.get("limit", 20)), 50)
     if len(query) < 2:
         return Response({"error": "Search query must be at least 2 characters long"}, status=400)
-    user = None if request.query_params.get("catalog") == "1" else request.user
-    assets = search_assets(user, query, asset_type=asset_type, limit=limit)
+    assets = search_assets(request.user, query, asset_type=asset_type, limit=limit)
     return Response(AssetSerializer(assets, many=True).data)

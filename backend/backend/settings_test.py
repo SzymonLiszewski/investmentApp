@@ -32,6 +32,3 @@ CELERY_TASK_EAGER_PROPAGATES = True
 CELERY_BROKER_URL = "memory://"
 
 ML_MODELS_DIR = tempfile.mkdtemp(prefix="test_ml_models_")
-
-ENABLE_API_THROTTLING = False
-CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}

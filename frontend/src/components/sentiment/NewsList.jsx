@@ -1,4 +1,3 @@
-import { marketFetch } from '../../api/client';
 import NewsBox from "./NewsBox";
 import { useState, useEffect } from "react";
 import { useParams } from "react-router-dom";
@@ -16,7 +15,7 @@ function NewsList(){
 
     const getNews = async() =>{
         try {
-            const response = await marketFetch(`/api/analytics/news-with-sentiment/?ticker=${ticker}`);
+            const response = await fetch(`/api/analytics/news-with-sentiment/?ticker=${ticker}`);
             if (!response.ok) {
               throw new Error(`HTTP error! status: ${response.status}`);
             }

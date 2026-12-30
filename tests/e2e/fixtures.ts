@@ -16,22 +16,24 @@ interface Fixtures {
   addAssetPage: AddAssetPage;
 }
 
-// Use the browser context's cookie jar for the API login.
+/**
+ * page is overridden so every test starts logged in as a fresh user.
+ * Tokens are injected into localStorage (same keys as src/api/client.js)
+ * instead of clicking through the login form.
+ */
 export const test = base.extend<Fixtures>({
-  user: async ({ context }, use) => {
+  user: async ({ request }, use) => {
     const username = uniqueUsername('e2e_portfolio');
-    await createUser(context.request, username);
-    const tokens = await loginViaApi(context.request, username);
+    await createUser(request, username);
+    const tokens = await loginViaApi(request, username);
     await use({ username, password: VALID_PASSWORD, tokens });
   },
 
   page: async ({ page, user }, use) => {
-    await page.addInitScript((name) => {
-      if (!sessionStorage.getItem('initialized')) {
-        localStorage.setItem('hasSession', name);
-        sessionStorage.setItem('initialized', '1');
-      }
-    }, user.username);
+    await page.addInitScript(({ access, refresh }) => {
+      localStorage.setItem('access', access);
+      localStorage.setItem('refresh', refresh);
+    }, user.tokens);
     await use(page);
   },
 

@@ -1,4 +1,3 @@
-import { marketFetch } from '../api/client';
 import React from 'react';
 import './styles/StockInfoBox.css';
 import { Link } from 'react-router-dom';
@@ -11,8 +10,7 @@ const StockInfoBox = ({ name, price, change, ticker }) => {
     let [PriceChange, setPriceChange] = useState(0)
 
     let getData = async () =>{
-      let response = await marketFetch(`/api/basic/${ticker}/`)
-      if (response.status === 429) return;
+      let response = await fetch(`/api/basic/${ticker}/`)
       let data = await response.json()
       setCurrentPrice(data['Current Price'])
       setPriceChange(data['Percent Change'])

@@ -1,4 +1,3 @@
-import { marketFetch } from '../api/client';
 /* eslint-disable react/prop-types */
 import "../components/styles/Analysis2.css"
 import FundamentalAnalysis from "../components/FundamentalAnalysis"
@@ -23,8 +22,7 @@ function Analysis2() {
 
     useEffect(() => {
         const getData = async () => {
-            const response = await marketFetch(`/api/basic/${ticker}/`);
-            if (response.status === 429) return;
+            const response = await fetch(`/api/basic/${ticker}/`);
             const data = await response.json();
             setCompanyName(data['Company Name']);
             setCurrentPrice(data['Current Price']);

@@ -1,4 +1,3 @@
-import { marketFetch } from '../api/client';
 /* eslint-disable react/prop-types */
 import "./styles/FundamentalAnalysis.css"
 import DividendChart from "./DividendChart"
@@ -31,8 +30,7 @@ function FundamentalAnalysis({ ticker }) {
 
     useEffect(() => {
         const getData = async () => {
-            const response = await marketFetch(`/api/fundamental/${ticker}/`);
-            if (response.status === 429) return;
+            const response = await fetch(`/api/fundamental/${ticker}/`);
             const data = await response.json();
             setMarketCap(data['Market Cap']);
             setPsRatio(data['P/S Ratio']);

@@ -1,112 +1,107 @@
 import axios from 'axios';
+
 import { apiUrl, getApiRoot } from '../config/api';
 
-let access = null;
-let pendingRefresh;
-const SESSION = 'hasSession';
-const authOptions = {
-  withCredentials: true,
-  headers: { 'X-Requested-With': 'XMLHttpRequest' },
-};
+const TOKEN_STORAGE_KEYS = { access: 'access', refresh: 'refresh' };
 
-// Serialize cookie rotation with login/logout, including across tabs when available.
-function withSessionLock(action) {
-  return navigator.locks ? navigator.locks.request('session', action) : action();
+function getAccessToken() {
+  return localStorage.getItem(TOKEN_STORAGE_KEYS.access);
 }
 
-export function getAccessToken() {
-  return access;
+function getRefreshToken() {
+  return localStorage.getItem(TOKEN_STORAGE_KEYS.refresh);
 }
 
-export function clearTokens() {
-  access = null;
-  localStorage.removeItem(SESSION);
-  window.dispatchEvent(new Event('auth:logout'));
+function clearTokens() {
+  localStorage.removeItem(TOKEN_STORAGE_KEYS.access);
+  localStorage.removeItem(TOKEN_STORAGE_KEYS.refresh);
 }
 
-export function loginSession(username, password) {
-  return withSessionLock(async () => {
-    const { data } = await axios.post(apiUrl('/api/token/'), { username, password }, authOptions);
-    access = data.access;
-    // A non-secret marker avoids a failing refresh request on every guest visit.
-    localStorage.setItem(SESSION, String(Date.now()));
-  });
+export function dispatchLogout() {
+  clearTokens();
+  window.dispatchEvent(new CustomEvent('auth:logout'));
 }
 
-export function logoutSession() {
-  return withSessionLock(async () => {
-    await axios.post(apiUrl('/api/token/logout/'), {}, authOptions);
-    clearTokens();
-  });
-}
-
-export function refreshSession() {
-  if (!pendingRefresh) {
-    const session = localStorage.getItem(SESSION);
-    pendingRefresh = withSessionLock(async () => {
-      if (!session || localStorage.getItem(SESSION) !== session) return null;
-      try {
-        const { data } = await axios.post(apiUrl('/api/token/refresh/'), {}, authOptions);
-        if (localStorage.getItem(SESSION) !== session) return null;
-        access = data.access;
-        return access;
-      } catch (error) {
-        if (error.response?.status === 401 && localStorage.getItem(SESSION) === session) clearTokens();
-        throw error;
-      }
-    }).finally(() => { pendingRefresh = null; });
-  }
-  return pendingRefresh;
-}
-
-export function restoreSession() {
-  localStorage.removeItem('access');
-  localStorage.removeItem('refresh');
-  return refreshSession();
-}
-
-export function onSessionChange(event) {
-  if (event.key === SESSION) window.location.reload();
-}
-
-const apiClient = axios.create({ baseURL: getApiRoot() });
-apiClient.interceptors.request.use((config) => {
-  if (access) config.headers.Authorization = `Bearer ${access}`;
-  return config;
+const apiClient = axios.create({
+  baseURL: '',
+  headers: {
+    'Content-Type': 'application/json',
+  },
 });
 
-apiClient.interceptors.response.use(undefined, async (error) => {
-  if (error.response?.status === 429) notifyLimit(error.response.headers['retry-after']);
-  const request = error.config;
-  if (error.response?.status !== 401 || !request || request._retry) throw error;
-  request._retry = true;
-  if (!access || request.headers.Authorization === `Bearer ${access}`) {
-    if (!await refreshSession()) throw error;
-  }
-  return apiClient(request);
-});
+let isRefreshing = false;
+let refreshPromise = null;
 
-function notifyLimit(seconds) {
-  window.dispatchEvent(new CustomEvent('api:limited', { detail: seconds }));
+function doRefresh() {
+  const refresh = getRefreshToken();
+  if (!refresh) {
+    return Promise.reject(new Error('No refresh token'));
+  }
+  return axios.post(
+    apiUrl('/api/token/refresh/'),
+    { refresh },
+    { headers: { 'Content-Type': 'application/json' } }
+  );
 }
 
-// Public pages stay usable when a session expires.
-export async function marketFetch(path, { signal } = {}) {
-  const url = apiUrl(path);
-  const token = access;
-  const send = jwt => fetch(url, {
-    signal,
-    ...(jwt && { headers: { Authorization: `Bearer ${jwt}` } }),
-  });
-  let response = await send(token);
-  if (token && response.status === 401) {
-    if (access === token) await refreshSession().catch(() => null);
-    response = await send(access !== token ? access : null);
+apiClient.interceptors.request.use(
+  (config) => {
+    const token = getAccessToken();
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const originalRequest = error.config;
+
+    if (error.response?.status !== 401) {
+      return Promise.reject(error);
+    }
+
+    if (originalRequest.url?.includes('/token/refresh/')) {
+      dispatchLogout();
+      return Promise.reject(error);
+    }
+
+    if (originalRequest._retry) {
+      return Promise.reject(error);
+    }
+
+    if (!isRefreshing) {
+      isRefreshing = true;
+      refreshPromise = doRefresh()
+        .then((res) => {
+          const newAccess = res.data?.access;
+          if (newAccess) {
+            localStorage.setItem(TOKEN_STORAGE_KEYS.access, newAccess);
+          }
+          return newAccess;
+        })
+        .catch((refreshError) => {
+          dispatchLogout();
+          throw refreshError;
+        })
+        .finally(() => {
+          isRefreshing = false;
+          refreshPromise = null;
+        });
+    }
+
+    return refreshPromise
+      .then(() => {
+        originalRequest._retry = true;
+        originalRequest.headers.Authorization = `Bearer ${getAccessToken()}`;
+        return apiClient(originalRequest);
+      })
+      .catch((e) => Promise.reject(e));
   }
-  if (response.status === 429) {
-    notifyLimit(response.headers.get('Retry-After'));
-  }
-  return response;
-}
+);
 
 export default apiClient;
+export { getAccessToken, getRefreshToken, clearTokens };

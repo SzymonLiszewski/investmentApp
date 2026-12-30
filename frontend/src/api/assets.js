@@ -1,4 +1,5 @@
-import apiClient, { marketFetch } from './client';
+import { apiUrl } from '../config/api';
+import apiClient from './client';
 
 export const MIN_SEARCH_LENGTH = 2;
 
@@ -6,7 +7,8 @@ export const MIN_SEARCH_LENGTH = 2;
  * Searches assets by symbol or name, best match first.
  * ETFs are stored under the 'stocks' asset type.
  *
- * Public search explicitly requests the shared catalog, even when logged in.
+ * The endpoint is public, so by default this skips apiClient on purpose: an expired
+ * token must not break (or log the user out of) the search on the home page.
  * With `includePrivate` the request is authenticated, and the results also contain
  * the bonds this user entered by hand.
  */
@@ -17,12 +19,12 @@ export async function searchAssets(query, { assetType, limit = 20, signal, inclu
   const params = new URLSearchParams({ q, limit: String(limit) });
   if (assetType) params.set('asset_type', assetType);
 
-  const url = `/api/assets/search/?${params}`;
+  const url = apiUrl(`/api/assets/search/?${params}`);
   if (includePrivate) {
     return (await apiClient.get(url, { signal })).data;
   }
 
-  const response = await marketFetch(`${url}&catalog=1`, { signal });
+  const response = await fetch(url, { signal });
   if (!response.ok) {
     throw new Error(`Asset search failed: ${response.status}`);
   }

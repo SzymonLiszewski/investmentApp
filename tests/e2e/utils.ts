@@ -5,6 +5,7 @@ export const VALID_PASSWORD = 'Str0ngPass!';
 
 export interface AuthTokens {
   access: string;
+  refresh: string;
 }
 
 export function uniqueUsername(prefix = 'e2e_user') {
@@ -32,7 +33,6 @@ export async function loginViaApi(
   password = VALID_PASSWORD
 ): Promise<AuthTokens> {
   const response = await request.post(`${API_URL}/api/token/`, {
-    headers: { "X-Requested-With": "XMLHttpRequest" },
     data: { username, password },
   });
   if (!response.ok()) {
