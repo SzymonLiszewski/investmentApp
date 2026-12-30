@@ -91,7 +91,6 @@ max-statements = 50
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]  # re-exports
 "backend/settings_*.py" = ["E402", "F403"]  # env defaults are set before the star import
-"updateStockDb.py" = ["E402"]  # imports after django.setup()
 
 # Used only to find repeated code, which ruff cannot do: uv run pylint .
 [tool.pylint.main]

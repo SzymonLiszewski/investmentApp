@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import Analysis2 from './Analysis2';
+import StockAnalysisPage from './StockAnalysisPage';
 
 const TECHNICAL = { Volume: 25_000_000, SMA_50: 98, SMA_200: 95 };
 
@@ -26,7 +26,7 @@ const open = (path) =>
     root.render(
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path="/analysis2/:ticker/*" element={<Analysis2 />} />
+          <Route path="/analysis/:ticker/*" element={<StockAnalysisPage />} />
         </Routes>
       </MemoryRouter>
     )
@@ -56,9 +56,9 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe('Analysis2 tabs', () => {
+describe('StockAnalysisPage tabs', () => {
   it.each(['AAPL', 'aapl', '%5EGSPC'])('highlights and shows each opened tab for %s', async (ticker) => {
-    await open(`/analysis2/${ticker}`);
+    await open(`/analysis/${ticker}`);
     expect(activeTabs()).toEqual(['Overview']);
     expect(container.textContent).toContain('Overview content');
 
@@ -76,7 +76,7 @@ describe('Analysis2 tabs', () => {
   });
 
   it('shows the volume, not the 200-day average, on the volume card', async () => {
-    await open('/analysis2/AAPL/technical');
+    await open('/analysis/AAPL/technical');
 
     const card = [...container.querySelectorAll('.indicator-card')].find((c) =>
       c.textContent.includes('Volume')

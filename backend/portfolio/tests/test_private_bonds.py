@@ -60,7 +60,10 @@ class PrivateBondTests(APITestCase):
 
     def ids(self, user, url, **params):
         self.client.force_authenticate(user)
-        return {asset["id"] for asset in self.client.get(url, params).data}
+        data = self.client.get(url, params).data
+        if url == reverse("assets"):
+            data = data["results"]
+        return {asset["id"] for asset in data}
 
     def test_only_the_author_sees_the_bond(self, _snapshots):
         self.assertEqual(self.buy(self.alice, **BOND).status_code, 201)

@@ -11,8 +11,7 @@ class CreateTransaction(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        user = self.request.user.id
-        return Transactions.objects.filter(owner=user)
+        return Transactions.objects.filter(owner=self.request.user).order_by("-date", "-id")
 
     def perform_create(self, serializer):
         serializer.instance = create_transaction(self.request.user, serializer.validated_data)

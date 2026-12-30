@@ -23,6 +23,12 @@ services:
 
   backend:
     image: ghcr.io/szymonliszewski/investmentapp-backend:latest
+    healthcheck:
+      test: ["CMD", "python", "-c", "from http.client import HTTPConnection; c = HTTPConnection('localhost', 8000, timeout=6); c.request('GET', '/health/ready/'); exit(c.getresponse().status != 200)"]
+      interval: 15s
+      timeout: 8s
+      retries: 3
+      start_period: 120s
     environment:
       API_CACHE_URL: redis://redis:6379/1
       API_NUM_PROXIES: "1"
@@ -32,7 +38,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-stocksense}
       POSTGRES_USER: ${POSTGRES_USER:-stocksense}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
-      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,backend,${DOMAIN}}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-127.0.0.1,backend,${DOMAIN}},localhost
       ENABLE_ML_FUNCTIONS: ${ENABLE_ML_FUNCTIONS:-false}
       DEBUG: "false"
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY}

@@ -22,7 +22,7 @@ const StockInfoBox = ({ name, price, change, ticker }) => {
     getData()
 }, [])
   return (
-    <Link to={`/analysis2/${ticker}`} className="stock-info-box">
+    <Link to={`/analysis/${ticker}`} className="stock-info-box">
 
       <h3 style = {{color: parseFloat(PriceChange) >=0 ? '#3ae307' : 'red'}}>{name}</h3>
       <p style = {{color: parseFloat(PriceChange) >=0 ? '#3ae307' : 'red'}}>Price: ${CurrentPrice.toFixed(2)}</p>

@@ -36,7 +36,7 @@ const TickerCard = ({ name, ticker }) => {
   const up = changeValid && Number(change) >= 0;
 
   return (
-    <Link className="ticker-card" to={`/analysis2/${ticker}`}>
+    <Link className="ticker-card" to={`/analysis/${ticker}`}>
       <div className="ticker-card-top">
         <div>
           <div className="ticker-card-name">{name}</div>

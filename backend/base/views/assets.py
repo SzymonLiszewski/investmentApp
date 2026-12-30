@@ -25,7 +25,7 @@ class AssetCreate(generics.ListCreateAPIView):
             queryset = queryset.filter(name=name)
         if asset_type:
             queryset = queryset.filter(asset_type=asset_type)
-        return queryset
+        return queryset.order_by("symbol", "id")
 
     def perform_create(self, serializer):
         return super().perform_create(serializer)

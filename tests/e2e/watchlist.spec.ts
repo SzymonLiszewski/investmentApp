@@ -6,7 +6,7 @@ const ADD_BUTTON = 'Add a stock to watchlist';
 const SEEDED_STOCK = { symbol: 'PKO.WA', name: 'Powszechna Kasa Oszczednosci Bank Polski' };
 
 guestTest('a guest sees only the default stocks', async ({ page }) => {
-  await page.goto('/analysis2/AAPL/');
+  await page.goto('/analysis/AAPL/');
 
   for (const symbol of ['AAPL', 'NVDA', 'MSFT']) {
     await expect(page.getByRole('link', { name: symbol, exact: true })).toBeVisible();
@@ -19,14 +19,14 @@ test('a user can add a stock to the watchlist and remove it', async ({ page }) =
   const chip = page.getByRole('link', { name: symbol, exact: true });
   const addInput = page.getByLabel('Add to watchlist', { exact: true });
 
-  await page.goto('/analysis2/AAPL/');
+  await page.goto('/analysis/AAPL/');
   await page.getByRole('button', { name: ADD_BUTTON }).click();
   await addInput.fill(symbol);
   await page.getByRole('button', { name }).click();
 
   await expect(chip).toBeVisible();
   await expect(addInput).toHaveCount(0);
-  await expect(page).toHaveURL('/analysis2/AAPL/');
+  await expect(page).toHaveURL('/analysis/AAPL/');
 
   await page.reload();
   await expect(chip).toBeVisible();

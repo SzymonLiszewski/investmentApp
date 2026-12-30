@@ -19,7 +19,7 @@ function Chip({ symbol, logo, active, onRemove }) {
   return (
     <div className="watch-chip-wrap">
       <Link
-        to={`/analysis2/${symbol}/`}
+        to={`/analysis/${symbol}/`}
         className={`watch-chip${active ? ' active' : ''}${onRemove ? ' removable' : ''}`}
       >
         <ChipLogo symbol={symbol} logo={logo} />

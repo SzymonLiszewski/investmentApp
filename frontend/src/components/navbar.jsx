@@ -4,7 +4,7 @@ import { Link, useLocation } from "react-router-dom"
 import { useAuth } from "../AuthContext";
 
 const NAV_LINKS = [
-    { to: "/analysis2/AAPL", label: "Analysis" },
+    { to: "/analysis/AAPL", label: "Analysis" },
     { to: "/news/aapl", label: "News" },
     { to: "/calendar", label: "Calendar" },
     { to: "/about", label: "About" },
